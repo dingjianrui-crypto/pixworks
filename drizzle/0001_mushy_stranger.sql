@@ -1,0 +1,2 @@
+ALTER TABLE "credit_accounts" ADD CONSTRAINT "credit_accounts_balance_nonnegative" CHECK ("credit_accounts"."balance" >= 0);--> statement-breakpoint
+ALTER TABLE "credit_accounts" ADD CONSTRAINT "credit_accounts_version_nonnegative" CHECK ("credit_accounts"."version" >= 0);
