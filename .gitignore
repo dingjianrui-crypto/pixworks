@@ -11,6 +11,7 @@
 # local environment (keep the committed template)
 .env*
 !.env.example
+*.env
 
 # testing
 /coverage/

@@ -97,6 +97,7 @@ export async function POST(request: Request) {
     const checkout = await stripe.checkout.sessions.create(
       {
         mode: "payment",
+        managed_payments: { enabled: false },
         line_items: [{ price: pack.stripePriceId, quantity: 1 }],
         client_reference_id: payment.id,
         customer_email: session.user?.email ?? undefined,
@@ -133,7 +134,22 @@ export async function POST(request: Request) {
       { url: checkout.url },
       { headers: { "Cache-Control": "no-store" } },
     );
-  } catch {
+  } catch (error) {
+    const stripeError = error as Error & {
+      code?: string;
+      requestId?: string;
+      statusCode?: number;
+      type?: string;
+    };
+    console.error("Stripe Checkout Session creation failed", {
+      paymentId: payment.id,
+      name: stripeError.name,
+      type: stripeError.type,
+      code: stripeError.code,
+      statusCode: stripeError.statusCode,
+      requestId: stripeError.requestId,
+      message: stripeError.message,
+    });
     await db
       .update(payments)
       .set({ status: "failed" })
