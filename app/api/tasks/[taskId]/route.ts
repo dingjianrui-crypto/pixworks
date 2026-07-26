@@ -22,6 +22,7 @@ export async function DELETE(
     .select({
       status: tasks.status,
       outputBlobUrl: tasks.outputBlobUrl,
+      inputBlobUrls: tasks.inputBlobUrls,
     })
     .from(tasks)
     .where(
@@ -58,6 +59,13 @@ export async function DELETE(
   if (task.outputBlobUrl && token) {
     await del(task.outputBlobUrl, { token }).catch((error) =>
       console.error("Task image cleanup failed", { taskId, error }),
+    );
+  }
+
+  const publicToken = getServerEnv().PIXWORKS_PUBLIC_BLOB_READ_WRITE_TOKEN;
+  if (task.inputBlobUrls.length > 0 && publicToken) {
+    await del(task.inputBlobUrls, { token: publicToken }).catch((error) =>
+      console.error("Task reference cleanup failed", { taskId, error }),
     );
   }
 

@@ -11,6 +11,7 @@ const serverEnvSchema = z.object({
   AUTH_TRUST_HOST: z.enum(["true", "false"]).default("true"),
   AUTH_GOOGLE_ID: z.string().min(1),
   AUTH_GOOGLE_SECRET: z.string().min(1),
+  ADMIN_EMAILS: z.string().default(""),
   PIXWORKS_PRIVATE_BLOB_READ_WRITE_TOKEN: optionalSecret,
   PIXWORKS_PUBLIC_BLOB_READ_WRITE_TOKEN: optionalSecret,
   BYTEPLUS_ARK_API_KEY: optionalSecret,

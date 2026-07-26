@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 
 import { SiteHeaderClient } from "@/components/site-header-client";
+import { isAdminEmail } from "@/lib/auth/admin-email";
 import { getCurrentSession } from "@/lib/auth/session";
 import { ensureUserProvisioned } from "@/lib/credits/provision-user";
 import { db } from "@/lib/db";
@@ -27,6 +28,7 @@ export async function SiteHeader() {
         name: session.user?.name ?? null,
         email: session.user?.email ?? null,
         balance: (creditAccount?.balance ?? 0n).toString(),
+        isAdmin: isAdminEmail(session.user?.email),
       }}
     />
   );

@@ -6,6 +6,10 @@ import { CircleArrowDown, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
+import {
+  ImageLightbox,
+  type ImageLightboxData,
+} from "@/components/tasks/image-lightbox";
 import type { GenerationTaskResponse } from "@/lib/generation/contracts";
 
 type TaskFilter = "all" | "Pixworks AI 4.0" | "Pixworks AI 4.0 Pro";
@@ -13,9 +17,11 @@ type TaskFilter = "all" | "Pixworks AI 4.0" | "Pixworks AI 4.0 Pro";
 type PrototypeTask = {
   id: string;
   title: string;
+  prompt: string;
   model: Exclude<TaskFilter, "all">;
   status: "Complete" | "Processing" | "Failed";
   image: string | null;
+  referenceImageUrls: string[];
 };
 
 const PAGE_SIZE = 20;
@@ -33,6 +39,9 @@ export function PrototypeTasks() {
   const [loading, setLoading] = useState(true);
   const [activeFilter, setActiveFilter] = useState<TaskFilter>("all");
   const [page, setPage] = useState(1);
+  const [lightboxImage, setLightboxImage] = useState<ImageLightboxData | null>(
+    null,
+  );
 
   const filteredTasks = useMemo(
     () =>
@@ -65,6 +74,7 @@ export function PrototypeTasks() {
               task.prompt.length > 72
                 ? `${task.prompt.slice(0, 69)}…`
                 : task.prompt,
+            prompt: task.prompt,
             model:
               task.productModel === "pixworks_4"
                 ? "Pixworks AI 4.0"
@@ -76,11 +86,13 @@ export function PrototypeTasks() {
                   ? "Processing"
                   : "Failed",
             image: task.imageUrl,
+            referenceImageUrls: task.referenceImageUrls ?? [],
           })),
         );
       })
       .catch((error: unknown) => {
-        if (error instanceof DOMException && error.name === "AbortError") return;
+        if (error instanceof DOMException && error.name === "AbortError")
+          return;
       })
       .finally(() => setLoading(false));
 
@@ -140,7 +152,22 @@ export function PrototypeTasks() {
               >
                 <div className="task-card-media">
                   {task.image ? (
-                    <img alt={task.title} src={task.image} />
+                    <button
+                      aria-label={`Open task image: ${task.title}`}
+                      className="recent-image-trigger"
+                      onClick={() =>
+                        setLightboxImage({
+                          imageUrl: task.image!,
+                          alt: task.prompt,
+                          prompt: task.prompt,
+                          referenceImageUrls: task.referenceImageUrls,
+                          downloadName: `pixworks-${task.id}.png`,
+                        })
+                      }
+                      type="button"
+                    >
+                      <img alt={task.title} src={task.image} />
+                    </button>
                   ) : (
                     <div className="empty-state">
                       <strong>{task.status}</strong>
@@ -180,9 +207,7 @@ export function PrototypeTasks() {
             <div className="empty-state task-empty-state">
               <div>
                 <strong>No matching tasks yet.</strong>
-                <span>
-                  Generate a new image from the Pixworks workspace.
-                </span>
+                <span>Generate a new image from the Pixworks workspace.</span>
                 <Link className="view-all-link" href="/">
                   Open generator -&gt;
                 </Link>
@@ -215,6 +240,13 @@ export function PrototypeTasks() {
           </nav>
         )}
       </section>
+
+      {lightboxImage && (
+        <ImageLightbox
+          image={lightboxImage}
+          onClose={() => setLightboxImage(null)}
+        />
+      )}
     </main>
   );
 }

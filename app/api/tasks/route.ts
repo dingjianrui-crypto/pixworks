@@ -58,10 +58,10 @@ function serializeTask(task: Task): GenerationTaskResponse {
     status: task.status,
     productModel: task.productModel as GenerationTaskResponse["productModel"],
     prompt: task.prompt,
-    aspectRatio:
-      task.aspectRatio as GenerationTaskResponse["aspectRatio"],
+    aspectRatio: task.aspectRatio as GenerationTaskResponse["aspectRatio"],
     resolution: task.resolution as GenerationTaskResponse["resolution"],
     inputCount: task.inputCount,
+    referenceImageUrls: task.inputBlobUrls,
     finalChargeCredits: task.finalChargeCredits.toString(),
     imageUrl:
       task.status === "succeeded" ? `/api/tasks/${task.id}/image` : null,
@@ -179,6 +179,7 @@ async function refundFailedTask(task: Task, failureCode: string) {
       .set({
         status: "failed",
         failureCode,
+        inputBlobUrls: [],
         completedAt: new Date(),
       })
       .where(and(eq(tasks.id, task.id), eq(tasks.status, "processing")));
@@ -237,7 +238,8 @@ export async function POST(request: Request) {
     await validateReferenceImages(userId, input.imageUrls);
     const quote = await getPricingQuote({
       productModel: input.productModel,
-      operation: operationForInputCount(input.imageUrls.length),
+      operation:
+        input.operation ?? operationForInputCount(input.imageUrls.length),
       resolution: input.resolution,
       inputCount: input.imageUrls.length,
     });
@@ -318,11 +320,10 @@ export async function POST(request: Request) {
           aspectRatio: input.aspectRatio,
           resolution: input.resolution,
           inputCount: input.imageUrls.length,
+          inputBlobUrls: input.imageUrls,
           clientIdempotencyKey: input.idempotencyKey,
           priceBookVersion: quote.priceBookVersion,
-          providerBaselineCredits: BigInt(
-            quote.providerBaselineCredits,
-          ),
+          providerBaselineCredits: BigInt(quote.providerBaselineCredits),
           profitRate: quote.profitRate,
           discountRate: quote.discountRate,
           finalChargeCredits: charge,
@@ -357,18 +358,15 @@ export async function POST(request: Request) {
       });
     }
 
+    let retainReferenceImages = false;
     try {
-      const generationDeadlineAt =
-        Date.now() + GENERATION_EXECUTION_BUDGET_MS;
+      const generationDeadlineAt = Date.now() + GENERATION_EXECUTION_BUDGET_MS;
       const providerResult = await callBytePlus(input);
       await db
         .update(tasks)
         .set({ providerRequestId: providerResult.providerRequestId })
         .where(
-          and(
-            eq(tasks.id, admitted.task.id),
-            eq(tasks.status, "processing"),
-          ),
+          and(eq(tasks.id, admitted.task.id), eq(tasks.status, "processing")),
         );
       const output = await persistGeneratedImage(
         admitted.task.id,
@@ -386,13 +384,11 @@ export async function POST(request: Request) {
           completedAt: new Date(),
         })
         .where(
-          and(
-            eq(tasks.id, admitted.task.id),
-            eq(tasks.status, "processing"),
-          ),
+          and(eq(tasks.id, admitted.task.id), eq(tasks.status, "processing")),
         )
         .returning();
 
+      retainReferenceImages = true;
       return NextResponse.json(serializeTask(completed), {
         status: 201,
         headers: { "Cache-Control": "no-store" },
@@ -413,6 +409,7 @@ export async function POST(request: Request) {
       throw error;
     } finally {
       if (
+        !retainReferenceImages &&
         input.imageUrls.length > 0 &&
         env.PIXWORKS_PUBLIC_BLOB_READ_WRITE_TOKEN
       ) {

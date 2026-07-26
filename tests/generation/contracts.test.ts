@@ -73,6 +73,36 @@ describe("generationRequestSchema", () => {
       }).success,
     ).toBe(false);
   });
+
+  it("accepts one composited image for editor generation", () => {
+    expect(
+      generationRequestSchema.safeParse({
+        ...baseRequest,
+        productModel: "pixworks_4_pro",
+        operation: "editor",
+        resolution: "1k",
+        imageUrls: ["https://blob.example/editor-composite.webp"],
+      }).success,
+    ).toBe(true);
+  });
+
+  it.each([
+    ["pixworks_4", ["https://blob.example/editor-composite.webp"]],
+    ["pixworks_4_pro", []],
+  ] as const)(
+    "rejects an invalid editor model or input count",
+    (productModel, imageUrls) => {
+      expect(
+        generationRequestSchema.safeParse({
+          ...baseRequest,
+          productModel,
+          operation: "editor",
+          resolution: "2k",
+          imageUrls,
+        }).success,
+      ).toBe(false);
+    },
+  );
 });
 
 describe("operationForInputCount", () => {

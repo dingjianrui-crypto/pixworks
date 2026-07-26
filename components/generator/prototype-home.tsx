@@ -8,6 +8,10 @@ import { signIn } from "next-auth/react";
 import Link from "next/link";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 
+import {
+  ImageLightbox,
+  type ImageLightboxData,
+} from "@/components/tasks/image-lightbox";
 import type { GenerationTaskResponse } from "@/lib/generation/contracts";
 import type { PricingQuoteResponse } from "@/lib/pricing/contracts";
 
@@ -63,16 +67,22 @@ const recentImages = [
   {
     src: "/images/scene-1.jpg",
     alt: "Pixworks AI recent scene result one",
+    prompt:
+      "Show Tower Bridge in beautiful weather, with the sun setting behind the bridge.",
     odId: "recent-slide-scene-1",
   },
   {
     src: "/images/scene-2.jpg",
     alt: "Pixworks AI recent scene result two",
+    prompt:
+      "Remove the people from the image and show the street without any people.",
     odId: "recent-slide-scene-2",
   },
   {
     src: "/images/scene-3.jpg",
     alt: "Pixworks AI recent scene result three",
+    prompt:
+      "Transform the provided image into a sophisticated high-fashion magazine cover with a sleek black dress.",
     odId: "recent-slide-scene-3",
   },
 ];
@@ -264,6 +274,9 @@ export function PrototypeHome({ userId }: { userId: string | null }) {
   const [recentTasksLoading, setRecentTasksLoading] = useState(Boolean(userId));
   const [recentTasksError, setRecentTasksError] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
+  const [lightboxImage, setLightboxImage] = useState<ImageLightboxData | null>(
+    null,
+  );
   const inputRef = useRef<HTMLInputElement>(null);
   const pricingOperation =
     uploads.length === 0
@@ -445,6 +458,20 @@ export function PrototypeHome({ userId }: { userId: string | null }) {
       return current.filter((_, uploadIndex) => uploadIndex !== index);
     });
     setUploadMessage(null);
+  }
+
+  async function deleteRecentTask(taskId: string) {
+    const response = await fetch(`/api/tasks/${taskId}`, {
+      method: "DELETE",
+    });
+    if (!response.ok) {
+      const body = (await response.json().catch(() => null)) as {
+        error?: string;
+      } | null;
+      throw new Error(body?.error ?? "The image could not be deleted.");
+    }
+
+    setRecentTasks((current) => current.filter((task) => task.id !== taskId));
   }
 
   async function handleGenerate() {
@@ -815,9 +842,8 @@ export function PrototypeHome({ userId }: { userId: string | null }) {
                       generationError
                     ) : activeQuote && !quoteLoading ? (
                       <>
-                        Baseline {activeQuote.providerBaselineCredits} · Profit{" "}
-                        {formatPercent(activeQuote.profitRate)} · Discount{" "}
-                        {formatPercent(activeQuote.discountRate)}
+                        Baseline {activeQuote.providerBaselineCredits} ·
+                        Discount {formatPercent(activeQuote.discountRate)}
                       </>
                     ) : quoteError ? (
                       quoteError
@@ -864,7 +890,24 @@ export function PrototypeHome({ userId }: { userId: string | null }) {
                         >
                           <div className="task-card-media">
                             {task.imageUrl ? (
-                              <img alt={task.prompt} src={task.imageUrl} />
+                              <button
+                                aria-label={`Open recent task ${index + 1}`}
+                                className="recent-image-trigger"
+                                onClick={() =>
+                                  setLightboxImage({
+                                    taskId: task.id,
+                                    imageUrl: task.imageUrl!,
+                                    alt: task.prompt,
+                                    prompt: task.prompt,
+                                    referenceImageUrls:
+                                      task.referenceImageUrls ?? [],
+                                    downloadName: `pixworks-${task.id}.png`,
+                                  })
+                                }
+                                type="button"
+                              >
+                                <img alt={task.prompt} src={task.imageUrl} />
+                              </button>
                             ) : (
                               <div className="empty-state">
                                 <strong>
@@ -920,7 +963,22 @@ export function PrototypeHome({ userId }: { userId: string | null }) {
                             data-od-id={image.odId}
                             key={image.src}
                           >
-                            <img alt={image.alt} src={image.src} />
+                            <button
+                              aria-label={`Open recent example ${index + 1}`}
+                              className="recent-slide-image-trigger"
+                              onClick={() =>
+                                setLightboxImage({
+                                  imageUrl: image.src,
+                                  alt: image.alt,
+                                  prompt: image.prompt,
+                                  referenceImageUrls: [],
+                                  downloadName: `pixworks-example-${index + 1}.jpg`,
+                                })
+                              }
+                              type="button"
+                            >
+                              <img alt={image.alt} src={image.src} />
+                            </button>
                             <a
                               aria-label={`Download recent example ${index + 1}`}
                               className="task-download recent-slide-download"
@@ -985,6 +1043,14 @@ export function PrototypeHome({ userId }: { userId: string | null }) {
           </div>
         </div>
       </section>
+
+      {lightboxImage && (
+        <ImageLightbox
+          image={lightboxImage}
+          onClose={() => setLightboxImage(null)}
+          onDelete={deleteRecentTask}
+        />
+      )}
 
       <section className="section-band" data-od-id="feature-sections">
         <div className="container">

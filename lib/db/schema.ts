@@ -6,8 +6,7 @@ import {
   integer,
   jsonb,
   numeric,
-  pgEnum,
-  pgTable,
+  pgSchema,
   primaryKey,
   text,
   timestamp,
@@ -17,7 +16,9 @@ import {
 import { sql } from "drizzle-orm";
 import type { AdapterAccount } from "next-auth/adapters";
 
-export const ledgerType = pgEnum("ledger_type", [
+export const pixworksSchema = pgSchema("pixworks");
+
+export const ledgerType = pixworksSchema.enum("ledger_type", [
   "trial_grant",
   "purchase",
   "generation_precharge",
@@ -25,13 +26,20 @@ export const ledgerType = pgEnum("ledger_type", [
   "manual_adjustment",
 ]);
 
-export const taskStatus = pgEnum("task_status", [
+export const taskStatus = pixworksSchema.enum("task_status", [
   "processing",
   "succeeded",
   "failed",
 ]);
 
-export const users = pgTable(
+export const paymentStatus = pixworksSchema.enum("payment_status", [
+  "created",
+  "paid",
+  "expired",
+  "failed",
+]);
+
+export const users = pixworksSchema.table(
   "users",
   {
     id: uuid("id").defaultRandom().primaryKey(),
@@ -65,7 +73,7 @@ export const users = pgTable(
   ],
 );
 
-export const authAccounts = pgTable(
+export const authAccounts = pixworksSchema.table(
   "auth_accounts",
   {
     userId: uuid("user_id")
@@ -91,7 +99,7 @@ export const authAccounts = pgTable(
   ],
 );
 
-export const authSessions = pgTable(
+export const authSessions = pixworksSchema.table(
   "auth_sessions",
   {
     sessionToken: text("session_token").primaryKey(),
@@ -121,14 +129,18 @@ export const authSessions = pgTable(
   ],
 );
 
-export const creditAccounts = pgTable(
+export const creditAccounts = pixworksSchema.table(
   "credit_accounts",
   {
     userId: uuid("user_id")
       .primaryKey()
       .references(() => users.id, { onDelete: "cascade" }),
-    balance: bigint("balance", { mode: "bigint" }).default(sql`0`).notNull(),
-    version: bigint("version", { mode: "bigint" }).default(sql`0`).notNull(),
+    balance: bigint("balance", { mode: "bigint" })
+      .default(sql`0`)
+      .notNull(),
+    version: bigint("version", { mode: "bigint" })
+      .default(sql`0`)
+      .notNull(),
     createdAt: timestamp("created_at", {
       mode: "date",
       withTimezone: true,
@@ -148,7 +160,7 @@ export const creditAccounts = pgTable(
   ],
 );
 
-export const creditLedger = pgTable(
+export const creditLedger = pixworksSchema.table(
   "credit_ledger",
   {
     id: bigserial("id", { mode: "bigint" }).primaryKey(),
@@ -173,16 +185,13 @@ export const creditLedger = pgTable(
     uniqueIndex("credit_ledger_idempotency_key_unique").on(
       table.idempotencyKey,
     ),
-    index("credit_ledger_user_created_idx").on(
-      table.userId,
-      table.createdAt,
-    ),
+    index("credit_ledger_user_created_idx").on(table.userId, table.createdAt),
     index("credit_ledger_task_id_idx").on(table.taskId),
     index("credit_ledger_payment_id_idx").on(table.paymentId),
   ],
 );
 
-export const priceBooks = pgTable(
+export const priceBooks = pixworksSchema.table(
   "price_books",
   {
     id: uuid("id").defaultRandom().primaryKey(),
@@ -231,7 +240,7 @@ export const priceBooks = pgTable(
   ],
 );
 
-export const priceRules = pgTable(
+export const priceRules = pixworksSchema.table(
   "price_rules",
   {
     id: uuid("id").defaultRandom().primaryKey(),
@@ -300,7 +309,79 @@ export const priceRules = pgTable(
   ],
 );
 
-export const tasks = pgTable(
+export const payments = pixworksSchema.table(
+  "payments",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    packCode: text("pack_code").notNull(),
+    amountUsdCents: integer("amount_usd_cents").notNull(),
+    credits: bigint("credits", { mode: "bigint" }).notNull(),
+    stripePriceId: text("stripe_price_id").notNull(),
+    stripeCheckoutSessionId: text("stripe_checkout_session_id"),
+    stripePaymentIntentId: text("stripe_payment_intent_id"),
+    status: paymentStatus("status").default("created").notNull(),
+    createdAt: timestamp("created_at", {
+      mode: "date",
+      withTimezone: true,
+    })
+      .defaultNow()
+      .notNull(),
+    paidAt: timestamp("paid_at", {
+      mode: "date",
+      withTimezone: true,
+    }),
+  },
+  (table) => [
+    uniqueIndex("payments_checkout_session_unique").on(
+      table.stripeCheckoutSessionId,
+    ),
+    index("payments_user_created_idx").on(table.userId, table.createdAt),
+    check(
+      "payments_pack_code_valid",
+      sql`${table.packCode} in ('starter', 'pro')`,
+    ),
+    check("payments_amount_positive", sql`${table.amountUsdCents} > 0`),
+    check("payments_credits_positive", sql`${table.credits} > 0`),
+  ],
+);
+
+export const stripeEvents = pixworksSchema.table(
+  "stripe_events",
+  {
+    eventId: text("event_id").primaryKey(),
+    eventType: text("event_type").notNull(),
+    payloadSha256: text("payload_sha256").notNull(),
+    status: text("status").default("processing").notNull(),
+    attempts: integer("attempts").default(1).notNull(),
+    receivedAt: timestamp("received_at", {
+      mode: "date",
+      withTimezone: true,
+    })
+      .defaultNow()
+      .notNull(),
+    processedAt: timestamp("processed_at", {
+      mode: "date",
+      withTimezone: true,
+    }),
+    lastErrorCode: text("last_error_code"),
+  },
+  (table) => [
+    index("stripe_events_status_received_idx").on(
+      table.status,
+      table.receivedAt,
+    ),
+    check(
+      "stripe_events_status_valid",
+      sql`${table.status} in ('processing', 'processed', 'failed')`,
+    ),
+    check("stripe_events_attempts_positive", sql`${table.attempts} > 0`),
+  ],
+);
+
+export const tasks = pixworksSchema.table(
   "tasks",
   {
     id: uuid("id").defaultRandom().primaryKey(),
@@ -314,6 +395,10 @@ export const tasks = pgTable(
     aspectRatio: text("aspect_ratio").notNull(),
     resolution: text("resolution").notNull(),
     inputCount: integer("input_count").notNull(),
+    inputBlobUrls: text("input_blob_urls")
+      .array()
+      .default(sql`ARRAY[]::text[]`)
+      .notNull(),
     outputBlobUrl: text("output_blob_url"),
     outputWidth: integer("output_width"),
     outputHeight: integer("output_height"),
@@ -374,4 +459,5 @@ export type User = typeof users.$inferSelect;
 export type CreditAccount = typeof creditAccounts.$inferSelect;
 export type PriceBook = typeof priceBooks.$inferSelect;
 export type PriceRule = typeof priceRules.$inferSelect;
+export type Payment = typeof payments.$inferSelect;
 export type Task = typeof tasks.$inferSelect;

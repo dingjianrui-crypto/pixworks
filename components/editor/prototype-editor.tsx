@@ -2,8 +2,10 @@
 
 /* eslint-disable @next/next/no-img-element */
 
+import { upload } from "@vercel/blob/client";
 import {
   Brush,
+  CircleArrowDown,
   Hand,
   ImagePlus,
   Redo2,
@@ -20,6 +22,16 @@ import {
   useState,
 } from "react";
 
+import {
+  ImageLightbox,
+  type ImageLightboxData,
+} from "@/components/tasks/image-lightbox";
+import {
+  closestEditorAspectRatio,
+  editorAspectRatios,
+  type EditorAspectRatio,
+} from "@/lib/editor/aspect-ratio";
+import type { GenerationTaskResponse } from "@/lib/generation/contracts";
 import type { PricingQuoteResponse } from "@/lib/pricing/contracts";
 
 type EditorTool = "pan" | "brush" | "point" | "box";
@@ -53,6 +65,7 @@ type PanInteraction = {
 
 const CANVAS_SIZE = 1000;
 const BRUSH_WIDTH = 12;
+const MAX_COMPOSITE_BYTES = 24 * 1024 * 1024;
 const brushColors = [
   { value: "#f87171", className: "red", label: "Red" },
   { value: "#fb923c", className: "orange", label: "Orange" },
@@ -65,9 +78,7 @@ const brushColors = [
   { value: "#f8fafc", className: "white", label: "White" },
 ] as const;
 
-function pointFromEvent(
-  event: ReactPointerEvent<HTMLDivElement>,
-): Point {
+function pointFromEvent(event: ReactPointerEvent<HTMLDivElement>): Point {
   const bounds = event.currentTarget.getBoundingClientRect();
   return {
     x: ((event.clientX - bounds.left) / bounds.width) * CANVAS_SIZE,
@@ -179,6 +190,26 @@ function drawAnnotation(
   }
 }
 
+function encodeCanvas(
+  canvas: HTMLCanvasElement,
+  type: string,
+  quality?: number,
+) {
+  return new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => {
+        if (blob) {
+          resolve(blob);
+        } else {
+          reject(new Error("The annotated image could not be prepared."));
+        }
+      },
+      type,
+      quality,
+    );
+  });
+}
+
 function fitImageWithinBoard(
   board: HTMLDivElement | null,
   width: number,
@@ -204,11 +235,7 @@ function fitImageWithinBoard(
     570,
     Math.max(1, board.clientHeight - verticalPadding),
   );
-  const scale = Math.min(
-    1,
-    availableWidth / width,
-    availableHeight / height,
-  );
+  const scale = Math.min(1, availableWidth / width, availableHeight / height);
 
   return {
     width: Math.max(1, Math.round(width * scale)),
@@ -216,14 +243,23 @@ function fitImageWithinBoard(
   };
 }
 
-export function PrototypeEditor({ signedIn }: { signedIn: boolean }) {
+export function PrototypeEditor({
+  signedIn,
+  userId,
+}: {
+  signedIn: boolean;
+  userId: string | null;
+}) {
   const [activeTool, setActiveTool] = useState<EditorTool>("pan");
   const [canvasView, setCanvasView] = useState<"original" | "generated">(
     "generated",
   );
   const [imageSource, setImageSource] = useState<string | null>(null);
+  const [generatedImageSource, setGeneratedImageSource] = useState<
+    string | null
+  >(null);
   const [instruction, setInstruction] = useState("");
-  const [ratio, setRatio] = useState("1:1");
+  const [ratio, setRatio] = useState<EditorAspectRatio>("1:1");
   const [resolution, setResolution] = useState<"1K" | "2K">("1K");
   const [brushColor, setBrushColor] = useState("#60a5fa");
   const [brushOpacity, setBrushOpacity] = useState(65);
@@ -238,6 +274,14 @@ export function PrototypeEditor({ signedIn }: { signedIn: boolean }) {
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
   const [redoAnnotations, setRedoAnnotations] = useState<Annotation[]>([]);
   const [submitStatus, setSubmitStatus] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [generating, setGenerating] = useState(false);
+  const [recentTasks, setRecentTasks] = useState<GenerationTaskResponse[]>([]);
+  const [recentTasksLoading, setRecentTasksLoading] = useState(signedIn);
+  const [recentTasksError, setRecentTasksError] = useState<string | null>(null);
+  const [lightboxImage, setLightboxImage] = useState<ImageLightboxData | null>(
+    null,
+  );
   const [quoteResult, setQuoteResult] = useState<{
     key: string;
     quote: PricingQuoteResponse | null;
@@ -245,16 +289,20 @@ export function PrototypeEditor({ signedIn }: { signedIn: boolean }) {
   } | null>(null);
   const boardRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const imageRef = useRef<HTMLImageElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const shouldAutoSelectRatioRef = useRef(false);
   const drawingAnnotationRef = useRef<DrawingAnnotation | null>(null);
   const panInteractionRef = useRef<PanInteraction | null>(null);
   const nextPointNumberRef = useRef(1);
   const quoteKey = `editor:${resolution.toLowerCase()}`;
-  const activeQuote =
-    quoteResult?.key === quoteKey ? quoteResult.quote : null;
-  const quoteError =
-    quoteResult?.key === quoteKey ? quoteResult.error : null;
+  const activeQuote = quoteResult?.key === quoteKey ? quoteResult.quote : null;
+  const quoteError = quoteResult?.key === quoteKey ? quoteResult.error : null;
   const quoteLoading = quoteResult?.key !== quoteKey;
+  const displayedImageSource =
+    canvasView === "generated" && generatedImageSource
+      ? generatedImageSource
+      : imageSource;
 
   function renderAnnotations(
     nextAnnotations: Annotation[],
@@ -285,8 +333,7 @@ export function PrototypeEditor({ signedIn }: { signedIn: boolean }) {
     })
       .then(async (response) => {
         const body = (await response.json()) as
-          | PricingQuoteResponse
-          | { error?: { message?: string } };
+          PricingQuoteResponse | { error?: { message?: string } };
         if (!response.ok) {
           throw new Error(
             "error" in body
@@ -316,6 +363,34 @@ export function PrototypeEditor({ signedIn }: { signedIn: boolean }) {
   }, [quoteKey, resolution]);
 
   useEffect(() => {
+    if (!signedIn) return;
+
+    const controller = new AbortController();
+    void fetch("/api/tasks", {
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Recent tasks could not be loaded.");
+        return response.json() as Promise<{ tasks: GenerationTaskResponse[] }>;
+      })
+      .then(({ tasks }) => {
+        setRecentTasks(tasks.slice(0, 3));
+      })
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === "AbortError")
+          return;
+        setRecentTasks([]);
+        setRecentTasksError("Recent tasks could not be loaded.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setRecentTasksLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [signedIn]);
+
+  useEffect(() => {
     const board = boardRef.current;
     if (!board || !naturalImageSize) return;
 
@@ -333,9 +408,7 @@ export function PrototypeEditor({ signedIn }: { signedIn: boolean }) {
     return () => resizeObserver.disconnect();
   }, [naturalImageSize]);
 
-  function handlePointerDown(
-    event: ReactPointerEvent<HTMLDivElement>,
-  ) {
+  function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
     event.preventDefault();
     if (!imageSource) return;
 
@@ -396,14 +469,9 @@ export function PrototypeEditor({ signedIn }: { signedIn: boolean }) {
     if (context) drawStroke(context, stroke);
   }
 
-  function handlePointerMove(
-    event: ReactPointerEvent<HTMLDivElement>,
-  ) {
+  function handlePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
     const panInteraction = panInteractionRef.current;
-    if (
-      activeTool === "pan" &&
-      panInteraction?.pointerId === event.pointerId
-    ) {
+    if (activeTool === "pan" && panInteraction?.pointerId === event.pointerId) {
       event.preventDefault();
       setPan({
         x:
@@ -502,6 +570,9 @@ export function PrototypeEditor({ signedIn }: { signedIn: boolean }) {
 
     if (imageSource?.startsWith("blob:")) URL.revokeObjectURL(imageSource);
     setImageSource(URL.createObjectURL(file));
+    setGeneratedImageSource(null);
+    setCanvasView("generated");
+    shouldAutoSelectRatioRef.current = true;
     setNaturalImageSize(null);
     setAnnotations([]);
     setRedoAnnotations([]);
@@ -518,6 +589,12 @@ export function PrototypeEditor({ signedIn }: { signedIn: boolean }) {
       width: image.naturalWidth,
       height: image.naturalHeight,
     };
+    if (shouldAutoSelectRatioRef.current) {
+      setRatio(
+        closestEditorAspectRatio(nextNaturalSize.width, nextNaturalSize.height),
+      );
+      shouldAutoSelectRatioRef.current = false;
+    }
     setNaturalImageSize(nextNaturalSize);
     setDisplayImageSize(
       fitImageWithinBoard(
@@ -528,24 +605,137 @@ export function PrototypeEditor({ signedIn }: { signedIn: boolean }) {
     );
   }
 
-  function submitEdit() {
-    if (!instruction.trim() || !activeQuote) return;
-    if (!signedIn) {
+  async function createCompositeFile() {
+    const image = imageRef.current;
+    if (!image || !image.complete || image.naturalWidth === 0) {
+      throw new Error("Wait for the image to finish loading.");
+    }
+
+    const composite = document.createElement("canvas");
+    composite.width = image.naturalWidth;
+    composite.height = image.naturalHeight;
+    const context = composite.getContext("2d");
+    if (!context) {
+      throw new Error("Your browser could not prepare the annotated image.");
+    }
+
+    context.drawImage(image, 0, 0, composite.width, composite.height);
+    context.save();
+    context.scale(
+      composite.width / CANVAS_SIZE,
+      composite.height / CANVAS_SIZE,
+    );
+    annotations.forEach((annotation) => drawAnnotation(context, annotation));
+    context.restore();
+
+    let blob = await encodeCanvas(composite, "image/webp", 0.92);
+    if (blob.size > MAX_COMPOSITE_BYTES) {
+      blob = await encodeCanvas(composite, "image/webp", 0.8);
+    }
+    if (blob.size > MAX_COMPOSITE_BYTES) {
+      throw new Error(
+        "The annotated image is larger than 24 MB. Try a smaller source image.",
+      );
+    }
+
+    const extension = blob.type === "image/webp" ? "webp" : "png";
+    return new File([blob], `editor-composite.${extension}`, {
+      type: blob.type,
+    });
+  }
+
+  async function submitEdit() {
+    if (!instruction.trim() || !activeQuote || generating) return;
+    if (!signedIn || !userId) {
       void signIn("google", { callbackUrl: "/editor" });
       return;
     }
+    if (!displayedImageSource) {
+      setSubmitError("Open an image before generating an edit.");
+      return;
+    }
 
-    setSubmitStatus("Editor submission is coming next");
-    window.setTimeout(() => setSubmitStatus(null), 1400);
+    setGenerating(true);
+    setSubmitError(null);
+
+    try {
+      setSubmitStatus("Preparing annotations…");
+      const composite = await createCompositeFile();
+      setSubmitStatus("Uploading annotated image…");
+      const uploaded = await upload(
+        `inputs/${userId}/${crypto.randomUUID()}-${composite.name}`,
+        composite,
+        {
+          access: "public",
+          contentType: composite.type,
+          handleUploadUrl: "/api/uploads",
+          multipart: composite.size > 4 * 1024 * 1024,
+        },
+      );
+
+      setSubmitStatus("Generating image…");
+      const response = await fetch("/api/tasks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          productModel: "pixworks_4_pro",
+          operation: "editor",
+          prompt: instruction.trim(),
+          aspectRatio: ratio,
+          resolution: resolution.toLowerCase(),
+          imageUrls: [uploaded.url],
+          idempotencyKey: crypto.randomUUID(),
+        }),
+      });
+      const body = (await response.json()) as
+        GenerationTaskResponse | { error?: { message?: string } };
+      if (!response.ok) {
+        throw new Error(
+          "error" in body
+            ? body.error?.message
+            : "The image could not be generated.",
+        );
+      }
+
+      const completedTask = body as GenerationTaskResponse;
+      if (!completedTask.imageUrl) {
+        throw new Error("The image provider returned no usable image.");
+      }
+      setGeneratedImageSource(completedTask.imageUrl);
+      setCanvasView("generated");
+      setAnnotations([]);
+      setRedoAnnotations([]);
+      nextPointNumberRef.current = 1;
+      renderAnnotations([]);
+      setRecentTasksError(null);
+      setRecentTasks((current) =>
+        [
+          completedTask,
+          ...current.filter((task) => task.id !== completedTask.id),
+        ].slice(0, 3),
+      );
+      setSubmitStatus(null);
+    } catch (error) {
+      setSubmitStatus(null);
+      setSubmitError(
+        error instanceof Error
+          ? error.message
+          : "The image could not be generated.",
+      );
+    } finally {
+      setGenerating(false);
+    }
   }
 
-  const generateLabel = !instruction.trim()
-    ? "Add an instruction"
-    : quoteLoading
-      ? "Calculating price..."
-      : activeQuote
-        ? `Generate (${activeQuote.finalChargeCredits} credits)`
-        : "Pricing unavailable";
+  const generateLabel = !displayedImageSource
+    ? "Open an image"
+    : !instruction.trim()
+      ? "Add an instruction"
+      : quoteLoading
+        ? "Calculating price..."
+        : activeQuote
+          ? `Generate (${activeQuote.finalChargeCredits} credits)`
+          : "Pricing unavailable";
 
   return (
     <main className="simple-page" data-od-id="workspace-page">
@@ -557,10 +747,7 @@ export function PrototypeEditor({ signedIn }: { signedIn: boolean }) {
         </p>
       </div>
 
-      <div
-        className="canvas-editor-shell"
-        data-od-id="reference-canvas-editor"
-      >
+      <div className="canvas-editor-shell" data-od-id="reference-canvas-editor">
         <div className="canvas-topbar" data-od-id="editor-topbar">
           <div className="canvas-title">Canvas</div>
           <div className="canvas-actions">
@@ -676,10 +863,7 @@ export function PrototypeEditor({ signedIn }: { signedIn: boolean }) {
             </button>
           </div>
 
-          <div
-            className="mark-popover"
-            data-od-id="mark-settings-panel"
-          >
+          <div className="mark-popover" data-od-id="mark-settings-panel">
             <div className="swatch-row">
               {brushColors.map((color) => (
                 <button
@@ -754,12 +938,13 @@ export function PrototypeEditor({ signedIn }: { signedIn: boolean }) {
               } as CSSProperties
             }
           >
-            {imageSource && (
+            {displayedImageSource && (
               <img
                 alt="Pixworks AI editable preview"
                 draggable={false}
                 onLoad={handleImageLoad}
-                src={imageSource}
+                ref={imageRef}
+                src={displayedImageSource}
               />
             )}
             <canvas
@@ -792,10 +977,7 @@ export function PrototypeEditor({ signedIn }: { signedIn: boolean }) {
           </div>
         </div>
 
-        <div
-          className="edit-command-panel"
-          data-od-id="editor-command-panel"
-        >
+        <div className="edit-command-panel" data-od-id="editor-command-panel">
           <div
             className="editor-control-block"
             data-od-id="editor-instruction-block"
@@ -820,7 +1002,7 @@ export function PrototypeEditor({ signedIn }: { signedIn: boolean }) {
                 data-choice="ratio"
                 data-od-id="editor-ratio-row"
               >
-                {["1:1", "4:3", "3:4", "16:9", "9:16"].map((option) => (
+                {editorAspectRatios.map((option) => (
                   <button
                     className={`ratio-option ${
                       ratio === option ? "active" : ""
@@ -858,21 +1040,29 @@ export function PrototypeEditor({ signedIn }: { signedIn: boolean }) {
           </div>
 
           <div className="command-footer">
-            <span className="character-count">
-              {instruction.length}/1000
-            </span>
-            <span className="credit-note">
-              {quoteError
-                ? "Pricing unavailable"
-                : "Pre-charged · refunded if failed"}
+            <span className="character-count">{instruction.length}/1000</span>
+            <span
+              aria-live="polite"
+              className={`credit-note ${submitError ? "editor-submit-error" : ""}`}
+              role={submitError ? "alert" : undefined}
+            >
+              {submitError
+                ? submitError
+                : quoteError
+                  ? "Pricing unavailable"
+                  : "Pre-charged · refunded if failed"}
             </span>
             <button
               className="generate-button command-generate"
               data-od-id="generate-button"
               disabled={
-                !instruction.trim() || quoteLoading || !activeQuote
+                !displayedImageSource ||
+                !instruction.trim() ||
+                quoteLoading ||
+                !activeQuote ||
+                generating
               }
-              onClick={submitEdit}
+              onClick={() => void submitEdit()}
               type="button"
             >
               {submitStatus ?? generateLabel}
@@ -901,12 +1091,87 @@ export function PrototypeEditor({ signedIn }: { signedIn: boolean }) {
           </div>
           <div className="history-list">
             {signedIn ? (
-              <div className="empty-state recent-tasks-empty">
-                <div>
-                  <strong>No recent tasks yet.</strong>
-                  <span>Your edited images will appear here.</span>
+              recentTasksLoading ? (
+                <div className="empty-state recent-tasks-empty">
+                  <div>
+                    <strong>Loading recent tasks…</strong>
+                  </div>
                 </div>
-              </div>
+              ) : recentTasksError ? (
+                <div className="empty-state recent-tasks-empty">
+                  <div>
+                    <strong>{recentTasksError}</strong>
+                  </div>
+                </div>
+              ) : recentTasks.length > 0 ? (
+                recentTasks.map((task, index) => (
+                  <article
+                    className="history-card task-card recent-task-list-card"
+                    key={task.id}
+                  >
+                    <div className="task-card-media">
+                      {task.imageUrl ? (
+                        <button
+                          aria-label={`Open recent task ${index + 1}`}
+                          className="recent-image-trigger"
+                          onClick={() =>
+                            setLightboxImage({
+                              imageUrl: task.imageUrl!,
+                              alt: task.prompt,
+                              prompt: task.prompt,
+                              referenceImageUrls: task.referenceImageUrls ?? [],
+                              downloadName: `pixworks-${task.id}.png`,
+                            })
+                          }
+                          type="button"
+                        >
+                          <img alt={task.prompt} src={task.imageUrl} />
+                        </button>
+                      ) : (
+                        <div className="empty-state">
+                          <strong>
+                            {task.status === "processing"
+                              ? "Processing"
+                              : "Failed"}
+                          </strong>
+                        </div>
+                      )}
+                    </div>
+                    <div className="history-card-body">
+                      <h3>{task.prompt}</h3>
+                      <p>
+                        {task.productModel === "pixworks_4"
+                          ? "Pixworks AI 4.0"
+                          : "Pixworks AI 4.0 Pro"}{" "}
+                        ·{" "}
+                        {task.status === "succeeded"
+                          ? "Complete"
+                          : task.status === "processing"
+                            ? "Processing"
+                            : "Failed"}
+                      </p>
+                    </div>
+                    {task.imageUrl && (
+                      <a
+                        aria-label={`Download recent task ${index + 1}`}
+                        className="task-download"
+                        download={`pixworks-${task.id}.png`}
+                        href={task.imageUrl}
+                        title="Download image"
+                      >
+                        <CircleArrowDown aria-hidden="true" size={24} />
+                      </a>
+                    )}
+                  </article>
+                ))
+              ) : (
+                <div className="empty-state recent-tasks-empty">
+                  <div>
+                    <strong>No recent tasks yet.</strong>
+                    <span>Your generated images will appear here.</span>
+                  </div>
+                </div>
+              )
             ) : (
               <div className="empty-state recent-tasks-empty">
                 <div>
@@ -926,6 +1191,13 @@ export function PrototypeEditor({ signedIn }: { signedIn: boolean }) {
           </div>
         </div>
       </section>
+
+      {lightboxImage && (
+        <ImageLightbox
+          image={lightboxImage}
+          onClose={() => setLightboxImage(null)}
+        />
+      )}
     </main>
   );
 }

@@ -19,10 +19,14 @@ npm run db:migrate
 npm run dev
 ```
 
-Configure `.env` before running the migrations. Drizzle Kit reads `.env`,
-while Next.js reads both `.env` and `.env.local`. Use `.env.local` only for
-Next.js-specific overrides that the migration commands do not need. Neither
-file should be committed.
+Configure `.env` before running the migrations. The migration command and
+Next.js read both `.env` and `.env.local`, with existing process environment
+variables taking precedence. Neither file should be committed.
+
+Pixworks owns the `pixworks` PostgreSQL schema. Application tables, enums, and
+the `pixworks.__drizzle_migrations` journal are schema-qualified, so other
+applications can safely use the same database and keep their objects in
+`public` or another schema.
 
 Auth.js owns the
 `users`, `auth_accounts`, and `auth_sessions` records; Supabase is used only as
@@ -53,6 +57,7 @@ authenticate users, apply migrations, and provision free credits:
 | `AUTH_TRUST_HOST`     | Local/self-hosted  | Set to `true` only when requests arrive through a trusted host or reverse proxy. Vercel is trusted automatically by the application.                                                                          |
 | `AUTH_GOOGLE_ID`      | Yes for sign-in    | OAuth 2.0 Web Application client ID from Google Cloud Console.                                                                                                                                                |
 | `AUTH_GOOGLE_SECRET`  | Yes for sign-in    | Secret belonging to `AUTH_GOOGLE_ID`. Never expose it to the browser.                                                                                                                                         |
+| `ADMIN_EMAILS`        | Admin console only | Comma-separated Google-account email allowlist for `/admin` and `/api/admin/*`. Email matching is case-insensitive.                                                                                           |
 
 Configure these authorized Google redirect URIs:
 
@@ -116,6 +121,11 @@ one model/operation/resolution combination. See
 [`Technical Design.md`](./Technical%20Design.md#112-configuration-changes) for
 the activation workflow.
 
+Allowlisted administrators can perform this workflow at `/admin`. The console
+clones the active book into an editable draft, validates the complete rule
+matrix, and atomically retires the current active book when the draft is
+activated. The page and its mutation API both enforce `ADMIN_EMAILS`.
+
 ### Stripe credit purchases
 
 These variables are required only when paid, one-time credit purchases are
@@ -125,7 +135,7 @@ enabled:
 | ------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `STRIPE_SECRET_KEY`       | Yes      | Stripe server secret (`sk_test_...` locally and `sk_live_...` in production).                                                  |
 | `STRIPE_WEBHOOK_SECRET`   | Yes      | Signing secret (`whsec_...`) for the Pixworks Stripe webhook endpoint. Test and live webhook endpoints have different secrets. |
-| `STRIPE_STARTER_PRICE_ID` | Yes      | Stripe Price ID (`price_...`) for the USD 1 / 1,000-credit pack.                                                               |
+| `STRIPE_STARTER_PRICE_ID` | Yes      | Stripe Price ID (`price_...`) for the USD 10 / 10,000-credit pack.                                                             |
 | `STRIPE_PRO_PRICE_ID`     | Yes      | Stripe Price ID (`price_...`) for the USD 50 / 50,500-credit pack.                                                             |
 
 The application webhook endpoint is:
@@ -159,10 +169,6 @@ stripe listen --forward-to http://localhost:3000/api/stripe/webhook
 Copy the `whsec_...` value printed by the CLI into
 `STRIPE_WEBHOOK_SECRET` in `.env`. This local secret is different from the
 secret created for the production endpoint in the Stripe Dashboard.
-
-> **Implementation status:** `/api/stripe/webhook` is the specified endpoint,
-> but its Route Handler is part of the upcoming Stripe implementation slice
-> and does not exist in the current codebase yet.
 
 Do not grant credits from the browser redirect alone. Credit fulfilment must be
 driven by a verified, idempotently processed Stripe webhook.
@@ -212,7 +218,7 @@ npm run build
 - Drizzle PostgreSQL schema and migrations for identity and credit accounting
 - Idempotent free-credit provisioning with non-negative balance constraints
 - Fixed-point pricing and editor coordinate helpers with unit coverage
+- Stripe-hosted one-time Checkout with verified, idempotent webhook fulfillment
 
-Generation workflows, Vercel Blob upload orchestration, the interactive canvas
-engine, BytePlus execution, Stripe credit purchases, and persisted task
-galleries are the next implementation slices.
+The remaining implementation work is tracked in the product delivery plan and
+operational hardening checklist.

@@ -4,6 +4,11 @@ export default defineConfig({
   schema: "./lib/db/schema.ts",
   out: "./drizzle",
   dialect: "postgresql",
+  schemaFilter: ["pixworks"],
+  migrations: {
+    schema: "pixworks",
+    table: "__drizzle_migrations",
+  },
   dbCredentials: {
     url:
       process.env.DIRECT_DATABASE_URL ??

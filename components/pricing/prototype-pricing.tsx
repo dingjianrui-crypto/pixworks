@@ -4,6 +4,8 @@ import { signIn } from "next-auth/react";
 import Link from "next/link";
 import { useState } from "react";
 
+import type { CreditPackCode } from "@/lib/stripe/packs";
+
 const packs = [
   {
     id: "starter",
@@ -39,15 +41,54 @@ const packs = [
 
 export function PrototypePricing({ signedIn }: { signedIn: boolean }) {
   const [checkoutStatus, setCheckoutStatus] = useState<string | null>(null);
+  const [checkoutError, setCheckoutError] = useState<{
+    packCode: CreditPackCode;
+    message: string;
+  } | null>(null);
+  const [pendingPack, setPendingPack] = useState<CreditPackCode | null>(null);
 
-  function choosePack(packName: string) {
+  async function choosePack(packCode: CreditPackCode) {
     if (!signedIn) {
       void signIn("google", { callbackUrl: "/pricing" });
       return;
     }
 
-    setCheckoutStatus(`${packName} checkout is coming next`);
-    window.setTimeout(() => setCheckoutStatus(null), 1800);
+    setPendingPack(packCode);
+    setCheckoutError(null);
+    setCheckoutStatus("Opening secure Stripe Checkout…");
+
+    try {
+      const response = await fetch("/api/checkout/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ packCode }),
+      });
+      const body = (await response.json()) as
+        | { url: string }
+        | { error?: { message?: string } };
+      if (response.status === 401) {
+        await signIn("google", { callbackUrl: "/pricing" });
+        return;
+      }
+      if (!response.ok || !("url" in body)) {
+        throw new Error(
+          "error" in body
+            ? body.error?.message
+            : "Secure checkout could not be opened.",
+        );
+      }
+      window.location.assign(body.url);
+    } catch (error) {
+      setCheckoutStatus(null);
+      setCheckoutError({
+        packCode,
+        message:
+          error instanceof Error
+            ? error.message
+            : "Secure checkout could not be opened.",
+      });
+      setPendingPack(null);
+    }
   }
 
   return (
@@ -82,11 +123,26 @@ export function PrototypePricing({ signedIn }: { signedIn: boolean }) {
               <div className="credit-count">{pack.credits}</div>
               <button
                 className="plan-button"
-                onClick={() => choosePack(pack.name)}
+                disabled={pendingPack !== null}
+                onClick={() => void choosePack(pack.id)}
                 type="button"
               >
-                {pack.cta}
+                {pendingPack === pack.id ? "Opening checkout…" : pack.cta}
               </button>
+              {pendingPack === pack.id && checkoutStatus && (
+                <div aria-live="polite" className="checkout-status">
+                  {checkoutStatus}
+                </div>
+              )}
+              {pendingPack === null &&
+                checkoutError?.packCode === pack.id && (
+                  <div
+                    aria-live="assertive"
+                    className="checkout-status checkout-status-error"
+                  >
+                    {checkoutError.message}
+                  </div>
+                )}
               <ul className="plan-features">
                 {pack.features.map((feature) => (
                   <li key={feature}>{feature}</li>
@@ -141,11 +197,6 @@ export function PrototypePricing({ signedIn }: { signedIn: boolean }) {
               <strong>Payment method:</strong> Pixworks AI uses secure Stripe
               Checkout for one-time credit purchases.
             </div>
-            {checkoutStatus && (
-              <div aria-live="polite" className="checkout-status">
-                {checkoutStatus}
-              </div>
-            )}
             <h3 className="step-title">
               Step 1: Choose a credit bundle
             </h3>

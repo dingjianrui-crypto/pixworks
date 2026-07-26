@@ -1179,7 +1179,7 @@ Cross-field validation enforces mode, model, image count, editor, and resolution
 Server configuration maps stable codes to Stripe Price IDs:
 
 ```text
-starter -> USD 1.00, 1,000 credits, STRIPE_STARTER_PRICE_ID
+starter -> USD 10.00, 10,000 credits, STRIPE_STARTER_PRICE_ID
 pro     -> USD 50.00, 50,500 credits, STRIPE_PRO_PRICE_ID
 ```
 

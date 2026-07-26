@@ -12,11 +12,13 @@ const links = [
   { href: "/tasks", label: "My Creations" },
   { href: "/pricing", label: "Pricing" },
 ] as const;
+const adminLink = { href: "/admin", label: "Admin" } as const;
 
 type HeaderAccount = {
   name: string | null;
   email: string | null;
   balance: string;
+  isAdmin: boolean;
 };
 
 function AccountControl({
@@ -71,10 +73,7 @@ function AccountControl({
       <div className="header-account-popover">
         <strong>{account.name ?? "Pixworks account"}</strong>
         {account.email && <span>{account.email}</span>}
-        <button
-          onClick={() => signOut({ callbackUrl: "/" })}
-          type="button"
-        >
+        <button onClick={() => signOut({ callbackUrl: "/" })} type="button">
           <LogOut aria-hidden="true" size={16} />
           Sign out
         </button>
@@ -90,6 +89,7 @@ export function SiteHeaderClient({
 }) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const visibleLinks = account?.isAdmin ? [...links, adminLink] : links;
 
   return (
     <header className="site-header" data-od-id="site-header">
@@ -104,7 +104,7 @@ export function SiteHeaderClient({
           <span>Pixworks AI</span>
         </Link>
         <nav className="nav-links" data-od-id="main-navigation">
-          {links.map((link) => (
+          {visibleLinks.map((link) => (
             <Link
               aria-current={pathname === link.href ? "page" : undefined}
               href={link.href}
@@ -134,7 +134,7 @@ export function SiteHeaderClient({
       {mobileOpen && (
         <div className="mobile-nav-panel">
           <nav aria-label="Mobile navigation">
-            {links.map((link) => (
+            {visibleLinks.map((link) => (
               <Link
                 aria-current={pathname === link.href ? "page" : undefined}
                 href={link.href}
