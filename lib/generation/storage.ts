@@ -9,7 +9,7 @@ import { GenerationProviderError } from "@/lib/generation/provider";
 const MAX_PROVIDER_OUTPUT_BYTES = 50 * 1024 * 1024;
 const MAX_OUTPUT_DOWNLOAD_TIMEOUT_MS = 120_000;
 const MAX_OUTPUT_UPLOAD_TIMEOUT_MS = 120_000;
-const MULTIPART_UPLOAD_THRESHOLD_BYTES = 4 * 1024 * 1024;
+const MAX_OUTPUT_UPLOAD_ATTEMPTS = 2;
 
 function timeoutWithinDeadline(deadlineAt: number, maximumMs: number) {
   const remainingMs = deadlineAt - Date.now();
@@ -25,9 +25,30 @@ function timeoutWithinDeadline(deadlineAt: number, maximumMs: number) {
 function isTimeoutError(error: unknown) {
   return (
     error instanceof Error &&
-    (error.name === "TimeoutError" ||
-      ("code" in error && error.code === 23))
+    (error.name === "TimeoutError" || ("code" in error && error.code === 23))
   );
+}
+
+function logStorageFailure(taskId: string, attempt: number, error: unknown) {
+  console.error("Generated image storage upload failed", {
+    taskId,
+    attempt,
+    errorName: error instanceof Error ? error.name : typeof error,
+    errorCode:
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      typeof error.code === "string"
+        ? error.code
+        : undefined,
+    status:
+      typeof error === "object" &&
+      error !== null &&
+      "status" in error &&
+      typeof error.status === "number"
+        ? error.status
+        : undefined,
+  });
 }
 
 export async function persistGeneratedImage(
@@ -48,10 +69,7 @@ export async function persistGeneratedImage(
     const response = await fetch(providerUrl, {
       redirect: "follow",
       signal: AbortSignal.timeout(
-        timeoutWithinDeadline(
-          deadlineAt,
-          MAX_OUTPUT_DOWNLOAD_TIMEOUT_MS,
-        ),
+        timeoutWithinDeadline(deadlineAt, MAX_OUTPUT_DOWNLOAD_TIMEOUT_MS),
       ),
     });
 
@@ -107,23 +125,33 @@ export async function persistGeneratedImage(
   }
 
   let blob;
-  try {
-    blob = await put(`outputs/${taskId}.png`, normalized, {
-      access: "private",
-      abortSignal: AbortSignal.timeout(
-        timeoutWithinDeadline(deadlineAt, MAX_OUTPUT_UPLOAD_TIMEOUT_MS),
-      ),
-      addRandomSuffix: false,
-      contentType: "image/png",
-      maximumSizeInBytes: MAX_PROVIDER_OUTPUT_BYTES,
-      multipart: normalized.length > MULTIPART_UPLOAD_THRESHOLD_BYTES,
-      token: env.PIXWORKS_PRIVATE_BLOB_READ_WRITE_TOKEN,
-    });
-  } catch (error) {
-    if (error instanceof GenerationProviderError) throw error;
+  let storageError: unknown;
+  for (let attempt = 1; attempt <= MAX_OUTPUT_UPLOAD_ATTEMPTS; attempt += 1) {
+    try {
+      blob = await put(`outputs/${taskId}.png`, normalized, {
+        access: "private",
+        abortSignal: AbortSignal.timeout(
+          timeoutWithinDeadline(deadlineAt, MAX_OUTPUT_UPLOAD_TIMEOUT_MS),
+        ),
+        addRandomSuffix: false,
+        allowOverwrite: true,
+        contentType: "image/png",
+        maximumSizeInBytes: MAX_PROVIDER_OUTPUT_BYTES,
+        multipart: true,
+        token: env.PIXWORKS_PRIVATE_BLOB_READ_WRITE_TOKEN,
+      });
+      break;
+    } catch (error) {
+      if (error instanceof GenerationProviderError) throw error;
+      storageError = error;
+      logStorageFailure(taskId, attempt, error);
+    }
+  }
+
+  if (!blob) {
     throw new GenerationProviderError(
       "OUTPUT_STORAGE_FAILED",
-      isTimeoutError(error)
+      isTimeoutError(storageError)
         ? "Saving the generated image timed out. Please retry."
         : "The generated image could not be saved.",
     );
