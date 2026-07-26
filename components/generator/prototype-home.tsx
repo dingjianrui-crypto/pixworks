@@ -44,11 +44,31 @@ const modelConfiguration: Record<
 };
 
 const examples = [
-  "Product photo",
-  "Portrait lighting",
-  "Social ad scene",
-  "Style variation",
-  "Campaign background",
+  {
+    label: "Product photo",
+    prompt:
+      "A professional product photo of [product] on [surface/background], with [lighting] and a clean commercial look.",
+  },
+  {
+    label: "Portrait lighting",
+    prompt:
+      "A portrait of [person/subject] with [lighting style], [background], and a natural professional look.",
+  },
+  {
+    label: "Social ad scene",
+    prompt:
+      "A social media ad featuring [product/subject] in [scene], with [mood/style] and an eye-catching composition.",
+  },
+  {
+    label: "Style variation",
+    prompt:
+      "Create a [style] variation of [subject/image], keeping [elements to preserve] consistent.",
+  },
+  {
+    label: "Campaign background",
+    prompt:
+      "Place [product/subject] in a [campaign setting] with [lighting/mood], keeping the subject unchanged.",
+  },
 ];
 
 const ratios = [
@@ -249,8 +269,13 @@ function CompareSlider({
   );
 }
 
-export function PrototypeHome({ userId }: { userId: string | null }) {
-  const [mode, setMode] = useState<"single" | "fusion">("single");
+export function PrototypeHome({
+  signupCredits,
+  userId,
+}: {
+  signupCredits: number;
+  userId: string | null;
+}) {
   const [model, setModel] = useState<Model>("Pixworks AI 4.0");
   const [modelOpen, setModelOpen] = useState(false);
   const [prompt, setPrompt] = useState("");
@@ -284,6 +309,12 @@ export function PrototypeHome({ userId }: { userId: string | null }) {
       : uploads.length === 1
         ? "single_reference"
         : "fusion";
+  const promptPlaceholder =
+    uploads.length === 0
+      ? 'Describe the image you want to generate, such as "A luxury skincare product on a reflective blue glass surface".'
+      : uploads.length === 1
+        ? 'Describe how you want to update the image, such as "Change her outfit to a black evening dress and replace the background with a luxury hotel."'
+        : 'Describe how you want to reference these images: "Put the person from image 1 into the scene from image 2 while keeping their appearance consistent."';
   const quoteKey = [
     modelConfiguration[model].id,
     pricingOperation,
@@ -403,11 +434,6 @@ export function PrototypeHome({ userId }: { userId: string | null }) {
         .forEach((upload) => URL.revokeObjectURL(upload.previewUrl));
       return retained;
     });
-  }
-
-  function changeMode(nextMode: "single" | "fusion") {
-    setMode(nextMode);
-    setUploadMessage(null);
   }
 
   function handleUploads(files: FileList | null) {
@@ -583,6 +609,11 @@ export function PrototypeHome({ userId }: { userId: string | null }) {
               Generate product shots, portraits, and campaign-ready visuals from
               prompts or reference images in Pixworks AI.
             </p>
+            {!userId && signupCredits > 0 && (
+              <p className="signup-credit-note">
+                Sign up to get {signupCredits} free credits.
+              </p>
+            )}
           </div>
           <div className="ai-editor-container" data-od-id="ai-editor-container">
             <div className="editor-main">
@@ -591,24 +622,6 @@ export function PrototypeHome({ userId }: { userId: string | null }) {
                 data-od-id="editor-form-section"
               >
                 <div className="form-scroll">
-                  <div aria-label="Editor mode" className="tabs" role="tablist">
-                    <button
-                      className={`tab ${mode === "single" ? "active" : ""}`}
-                      onClick={() => changeMode("single")}
-                      role="tab"
-                      type="button"
-                    >
-                      AI Image Generation
-                    </button>
-                    <button
-                      className={`tab ${mode === "fusion" ? "active" : ""}`}
-                      onClick={() => changeMode("fusion")}
-                      role="tab"
-                      type="button"
-                    >
-                      Multi Image Fusion
-                    </button>
-                  </div>
                   <div className="section">
                     <div className="op-title">Model</div>
                     <div
@@ -668,10 +681,9 @@ export function PrototypeHome({ userId }: { userId: string | null }) {
                   </div>
                   <div className="section">
                     <div className="upload-heading">
-                      <div className="op-title">Reference Image Upload</div>
+                      <div className="op-title">Reference Image (Optional)</div>
                       <span>
-                        Optional · {uploads.length}/
-                        {modelConfiguration[model].maxImages}
+                        {uploads.length}/{modelConfiguration[model].maxImages}
                       </span>
                     </div>
                     <input
@@ -751,7 +763,7 @@ export function PrototypeHome({ userId }: { userId: string | null }) {
                       className="prompt-textarea"
                       maxLength={1000}
                       onChange={(event) => setPrompt(event.target.value)}
-                      placeholder="Describe the image you want to generate, such as 'A clean skincare product photo on a blue glass surface'."
+                      placeholder={promptPlaceholder}
                       value={prompt}
                     />
                     <div className="character-count">{prompt.length}/1000</div>
@@ -760,15 +772,11 @@ export function PrototypeHome({ userId }: { userId: string | null }) {
                       {examples.map((example) => (
                         <button
                           className="chip"
-                          key={example}
-                          onClick={() =>
-                            setPrompt(
-                              `${example}: keep the main subject consistent and make the final result clean enough for Pixworks AI campaign use.`,
-                            )
-                          }
+                          key={example.label}
+                          onClick={() => setPrompt(example.prompt)}
                           type="button"
                         >
-                          {example}
+                          {example.label}
                         </button>
                       ))}
                     </div>
