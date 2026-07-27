@@ -31,6 +31,10 @@ import {
   editorAspectRatios,
   type EditorAspectRatio,
 } from "@/lib/editor/aspect-ratio";
+import {
+  actualImageZoomPercentage,
+  adjustRelativeZoomByActualPercentage,
+} from "@/lib/editor/zoom";
 import type { GenerationTaskResponse } from "@/lib/generation/contracts";
 import type { PricingQuoteResponse } from "@/lib/pricing/contracts";
 
@@ -303,6 +307,21 @@ export function PrototypeEditor({
     canvasView === "generated" && generatedImageSource
       ? generatedImageSource
       : imageSource;
+  const displayedZoom = naturalImageSize
+    ? actualImageZoomPercentage(naturalImageSize, displayImageSize, zoom)
+    : zoom;
+
+  function adjustZoom(actualPercentageDelta: number) {
+    if (!naturalImageSize) return;
+    setZoom((current) =>
+      adjustRelativeZoomByActualPercentage(
+        naturalImageSize,
+        displayImageSize,
+        current,
+        actualPercentageDelta,
+      ),
+    );
+  }
 
   function renderAnnotations(
     nextAnnotations: Annotation[],
@@ -961,15 +980,19 @@ export function PrototypeEditor({
           <div className="zoom-control" data-od-id="zoom-controls">
             <button
               aria-label="Zoom in"
-              onClick={() => setZoom((current) => Math.min(150, current + 10))}
+              disabled={displayedZoom >= 100}
+              onClick={() => adjustZoom(10)}
               type="button"
             >
               +
             </button>
-            <span>{zoom}%</span>
+            <span aria-label="Actual image scale" aria-live="polite">
+              {displayedZoom}%
+            </span>
             <button
               aria-label="Zoom out"
-              onClick={() => setZoom((current) => Math.max(70, current - 10))}
+              disabled={zoom <= 70}
+              onClick={() => adjustZoom(-10)}
               type="button"
             >
               −

@@ -2,6 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element */
 
+import { getDownloadUrl } from "@vercel/blob";
 import { CircleArrowDown, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -122,11 +123,24 @@ export function ImageLightbox({
               <h3>Reference images</h3>
               <div className="recent-lightbox-reference-grid">
                 {image.referenceImageUrls.map((referenceUrl, index) => (
-                  <img
-                    alt={`Reference image ${index + 1}`}
+                  <div
+                    className="recent-lightbox-reference"
                     key={`${referenceUrl}-${index}`}
-                    src={referenceUrl}
-                  />
+                  >
+                    <img
+                      alt={`Reference image ${index + 1}`}
+                      src={referenceUrl}
+                    />
+                    <a
+                      aria-label={`Download reference image ${index + 1}`}
+                      className="recent-lightbox-reference-download"
+                      download
+                      href={getDownloadUrl(referenceUrl)}
+                      title={`Download reference image ${index + 1}`}
+                    >
+                      <CircleArrowDown aria-hidden="true" size={17} />
+                    </a>
+                  </div>
                 ))}
               </div>
             </div>
