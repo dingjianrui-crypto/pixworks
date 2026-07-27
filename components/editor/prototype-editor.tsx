@@ -31,6 +31,7 @@ import {
   editorAspectRatios,
   type EditorAspectRatio,
 } from "@/lib/editor/aspect-ratio";
+import { pointTagGeometry, pointTagTextColor } from "@/lib/editor/point-tag";
 import {
   actualImageZoomPercentage,
   adjustRelativeZoomByActualPercentage,
@@ -51,6 +52,7 @@ type PointAnnotation = {
   kind: "point";
   number: number;
   point: Point;
+  color: string;
 };
 type BoxAnnotation = {
   kind: "box";
@@ -130,36 +132,35 @@ function drawPointAnnotation(
   context: CanvasRenderingContext2D,
   annotation: PointAnnotation,
 ) {
-  const { point } = annotation;
-  const tag = {
-    x: Math.min(CANVAS_SIZE - 34, Math.max(34, point.x + 68)),
-    y: Math.min(CANVAS_SIZE - 34, Math.max(34, point.y - 68)),
-  };
+  const tag = pointTagGeometry(annotation.point, CANVAS_SIZE);
 
   context.save();
-  context.strokeStyle = "#2563eb";
-  context.fillStyle = "#2563eb";
-  context.lineWidth = 4;
-  context.beginPath();
-  context.moveTo(point.x, point.y);
-  context.lineTo(tag.x, tag.y);
-  context.stroke();
+  context.fillStyle = annotation.color;
+  context.strokeStyle = "#1e3a5f";
+  context.lineWidth = 2;
 
   context.beginPath();
-  context.arc(point.x, point.y, 7, 0, Math.PI * 2);
-  context.fill();
-
-  context.beginPath();
-  context.arc(tag.x, tag.y, 28, 0, Math.PI * 2);
-  context.fillStyle = "#ffffff";
+  context.moveTo(tag.pointer.start.x, tag.pointer.start.y);
+  context.lineTo(tag.pointer.end.x, tag.pointer.end.y);
+  context.lineTo(tag.pointer.tip.x, tag.pointer.tip.y);
+  context.closePath();
   context.fill();
   context.stroke();
 
-  context.fillStyle = "#1d4ed8";
-  context.font = "800 30px Inter, system-ui, sans-serif";
+  context.beginPath();
+  context.rect(tag.label.x, tag.label.y, tag.label.width, tag.label.height);
+  context.fill();
+  context.stroke();
+
+  context.fillStyle = pointTagTextColor(annotation.color);
+  context.font = "500 26px Inter, system-ui, sans-serif";
   context.textAlign = "center";
   context.textBaseline = "middle";
-  context.fillText(String(annotation.number), tag.x, tag.y + 1);
+  context.fillText(
+    String(annotation.number),
+    tag.label.x + tag.label.width / 2,
+    tag.label.y + tag.label.height / 2 + 1,
+  );
   context.restore();
 }
 
@@ -451,6 +452,7 @@ export function PrototypeEditor({
         kind: "point",
         number: nextPointNumberRef.current,
         point,
+        color: brushColor,
       };
       nextPointNumberRef.current += 1;
       setAnnotations((current) => {
@@ -886,14 +888,18 @@ export function PrototypeEditor({
             <div className="swatch-row">
               {brushColors.map((color) => (
                 <button
-                  aria-label={`Use ${color.label} brush`}
+                  aria-label={`Use ${color.label} markup color`}
                   className={`swatch ${color.className} ${
                     brushColor === color.value ? "active" : ""
                   }`}
                   key={color.value}
                   onClick={() => {
                     setBrushColor(color.value);
-                    setActiveTool("brush");
+                    setActiveTool((current) =>
+                      current === "point" || current === "box"
+                        ? current
+                        : "brush",
+                    );
                     setCanvasView("generated");
                   }}
                   type="button"
