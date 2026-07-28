@@ -248,6 +248,49 @@ function fitImageWithinBoard(
   };
 }
 
+function EditorFeatureCompareSlider({
+  base,
+  result,
+  baseAlt,
+  resultAlt,
+  label,
+  odId,
+}: {
+  base: string;
+  result: string;
+  baseAlt: string;
+  resultAlt: string;
+  label: string;
+  odId: string;
+}) {
+  const [position, setPosition] = useState(50);
+
+  return (
+    <div
+      className="feature-image compare-slider"
+      data-od-id={odId}
+      style={{ "--position": `${position}%` } as CSSProperties}
+    >
+      <img alt={baseAlt} className="compare-base" src={base} />
+      <div className="compare-overlay">
+        <img alt={resultAlt} src={result} />
+      </div>
+      <div aria-hidden="true" className="compare-handle">
+        <span />
+      </div>
+      <input
+        aria-label={label}
+        className="compare-range"
+        max="100"
+        min="0"
+        onChange={(event) => setPosition(Number(event.target.value))}
+        type="range"
+        value={position}
+      />
+    </div>
+  );
+}
+
 export function PrototypeEditor({
   signedIn,
   userId,
@@ -1217,6 +1260,52 @@ export function PrototypeEditor({
                 </div>
               </div>
             )}
+          </div>
+        </div>
+      </section>
+
+      <section
+        className="editor-feature-band"
+        data-od-id="editor-feature-sections"
+      >
+        <div className="container">
+          <div className="image-text-section">
+            <div className="image-text-content">
+              <h2>Place New Objects Exactly Where You Want</h2>
+              <p>
+                Draw a box anywhere in your image and describe what to add.
+                Pixworks AI uses your selected area to control placement, scale,
+                perspective, and lighting for a natural-looking result.
+              </p>
+            </div>
+            <EditorFeatureCompareSlider
+              base="/images/editor-object-placement-base.webp"
+              baseAlt="Original image before object placement"
+              label="Compare before and after object placement"
+              odId="editor-feature-box-placement"
+              result="/images/editor-object-placement-final.webp"
+              resultAlt="Pixworks AI object placement result"
+            />
+          </div>
+
+          <div className="image-text-section reverse">
+            <div className="image-text-content">
+              <h2>Edit Specific Areas Without Changing the Rest</h2>
+              <p>
+                Brush over any part of your image and describe the change you
+                want. Pixworks AI updates only the selected region while
+                preserving the surrounding composition, details, and visual
+                style.
+              </p>
+            </div>
+            <EditorFeatureCompareSlider
+              base="/images/editor-brush-edit-base.webp"
+              baseAlt="Original image before brush edit"
+              label="Compare before and after brush edit"
+              odId="editor-feature-brush-editing"
+              result="/images/editor-brush-edit-final.webp"
+              resultAlt="Pixworks AI brush edit result"
+            />
           </div>
         </div>
       </section>

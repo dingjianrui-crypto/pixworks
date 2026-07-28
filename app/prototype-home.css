@@ -1698,6 +1698,12 @@ a:focus-visible {
   max-width: 1280px;
   margin-top: 18px;
 }
+.editor-feature-band {
+  margin-top: 56px;
+}
+.editor-feature-band .image-text-section:last-child {
+  margin-bottom: 0;
+}
 .recent-tasks-panel .history-list {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
