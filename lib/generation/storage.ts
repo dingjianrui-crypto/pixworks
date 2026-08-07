@@ -1,6 +1,6 @@
 import "server-only";
 
-import { put } from "@vercel/blob";
+import { del, put } from "@vercel/blob";
 import sharp, { type Metadata } from "sharp";
 
 import { getServerEnv } from "@/lib/env";
@@ -51,8 +51,8 @@ function logStorageFailure(taskId: string, attempt: number, error: unknown) {
   });
 }
 
-export async function persistGeneratedImage(
-  taskId: string,
+async function persistProviderImage(
+  pathname: string,
   providerUrl: string,
   deadlineAt = Date.now() + MAX_OUTPUT_DOWNLOAD_TIMEOUT_MS,
 ) {
@@ -128,7 +128,7 @@ export async function persistGeneratedImage(
   let storageError: unknown;
   for (let attempt = 1; attempt <= MAX_OUTPUT_UPLOAD_ATTEMPTS; attempt += 1) {
     try {
-      blob = await put(`outputs/${taskId}.png`, normalized, {
+      blob = await put(pathname, normalized, {
         access: "private",
         abortSignal: AbortSignal.timeout(
           timeoutWithinDeadline(deadlineAt, MAX_OUTPUT_UPLOAD_TIMEOUT_MS),
@@ -144,7 +144,7 @@ export async function persistGeneratedImage(
     } catch (error) {
       if (error instanceof GenerationProviderError) throw error;
       storageError = error;
-      logStorageFailure(taskId, attempt, error);
+      logStorageFailure(pathname, attempt, error);
     }
   }
 
@@ -162,4 +162,72 @@ export async function persistGeneratedImage(
     width: metadata.width,
     height: metadata.height,
   };
+}
+
+export async function persistGeneratedImage(
+  taskId: string,
+  providerUrl: string,
+  deadlineAt = Date.now() + MAX_OUTPUT_DOWNLOAD_TIMEOUT_MS,
+) {
+  return persistProviderImage(`outputs/${taskId}.png`, providerUrl, deadlineAt);
+}
+
+export async function persistDecompositionImages(
+  decompositionId: string,
+  layers: Array<{ zIndex: number; url: string }>,
+  deadlineAt: number,
+) {
+  const env = getServerEnv();
+  const persisted: Array<{
+    zIndex: number;
+    url: string;
+    width: number;
+    height: number;
+  }> = [];
+  let nextIndex = 0;
+  let failure: unknown;
+
+  async function worker() {
+    while (!failure) {
+      const index = nextIndex;
+      nextIndex += 1;
+      const layer = layers[index];
+      if (!layer) return;
+
+      try {
+        const output = await persistProviderImage(
+          `decompositions/${decompositionId}/${layer.zIndex}.png`,
+          layer.url,
+          deadlineAt,
+        );
+        persisted.push({ zIndex: layer.zIndex, ...output });
+      } catch (error) {
+        failure = error;
+      }
+    }
+  }
+
+  await Promise.all(
+    Array.from({ length: Math.min(4, layers.length) }, () => worker()),
+  );
+
+  if (failure) {
+    if (
+      persisted.length > 0 &&
+      env.PIXWORKS_PRIVATE_BLOB_READ_WRITE_TOKEN
+    ) {
+      await del(
+        persisted.map((item) => item.url),
+        { token: env.PIXWORKS_PRIVATE_BLOB_READ_WRITE_TOKEN },
+      ).catch((error) =>
+        console.error("Decomposition rollback failed", {
+          decompositionId,
+          error,
+        }),
+      );
+    }
+    throw failure;
+  }
+
+  return persisted.sort((left, right) => left.zIndex - right.zIndex);
 }

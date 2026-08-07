@@ -70,6 +70,7 @@ export type GenerationRequest = z.infer<typeof generationRequestSchema>;
 export type GenerationTaskResponse = {
   id: string;
   status: "processing" | "succeeded" | "failed";
+  taskKind: "generation" | "editor" | "decomposition";
   productModel: "pixworks_4" | "pixworks_4_pro";
   prompt: string;
   aspectRatio: AspectRatio;

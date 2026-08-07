@@ -9,6 +9,7 @@ import { useState } from "react";
 const links = [
   { href: "/", label: "AI Photo Generator" },
   { href: "/editor", label: "AI Photo Editor" },
+  { href: "/decomposer", label: "AI Photo Decomposer" },
   { href: "/tasks", label: "My Creations" },
   { href: "/pricing", label: "Pricing" },
 ] as const;

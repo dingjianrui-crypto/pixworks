@@ -22,6 +22,7 @@ export async function DELETE(
     .select({
       status: tasks.status,
       outputBlobUrl: tasks.outputBlobUrl,
+      decompositionManifest: tasks.decompositionManifest,
       inputBlobUrls: tasks.inputBlobUrls,
     })
     .from(tasks)
@@ -56,8 +57,12 @@ export async function DELETE(
     );
 
   const token = getServerEnv().PIXWORKS_PRIVATE_BLOB_READ_WRITE_TOKEN;
-  if (task.outputBlobUrl && token) {
-    await del(task.outputBlobUrl, { token }).catch((error) =>
+  const privateBlobUrls = [
+    task.outputBlobUrl,
+    ...(task.decompositionManifest?.layers.map((layer) => layer.blobUrl) ?? []),
+  ].filter((url): url is string => Boolean(url));
+  if (privateBlobUrls.length > 0 && token) {
+    await del([...new Set(privateBlobUrls)], { token }).catch((error) =>
       console.error("Task image cleanup failed", { taskId, error }),
     );
   }

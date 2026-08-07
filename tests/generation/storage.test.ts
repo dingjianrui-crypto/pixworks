@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@vercel/blob", () => ({ put: vi.fn() }));
+vi.mock("@vercel/blob", () => ({ del: vi.fn(), put: vi.fn() }));
 vi.mock("@/lib/env", () => ({
   getServerEnv: () => ({
     MAX_IMAGE_PIXELS: 36_000_000,
@@ -9,15 +9,19 @@ vi.mock("@/lib/env", () => ({
   }),
 }));
 
-import { put } from "@vercel/blob";
+import { del, put } from "@vercel/blob";
 
-import { persistGeneratedImage } from "@/lib/generation/storage";
+import {
+  persistDecompositionImages,
+  persistGeneratedImage,
+} from "@/lib/generation/storage";
 
 const originalFetch = globalThis.fetch;
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
   vi.mocked(put).mockReset();
+  vi.mocked(del).mockReset();
   vi.restoreAllMocks();
 });
 
@@ -132,5 +136,55 @@ describe("persistGeneratedImage", () => {
       name: "GenerationProviderError",
     });
     expect(put).toHaveBeenCalledTimes(2);
+  });
+
+  it("persists decomposition files at deterministic layer paths", async () => {
+    const image = await import("sharp").then(({ default: sharp }) =>
+      sharp({
+        create: {
+          width: 4,
+          height: 3,
+          channels: 4,
+          background: "#00000000",
+        },
+      })
+        .png()
+        .toBuffer(),
+    );
+    globalThis.fetch = vi
+      .fn()
+      .mockImplementation(() => Promise.resolve(new Response(image)));
+    vi.mocked(del).mockResolvedValue(undefined);
+    vi.mocked(put).mockImplementation(async (pathname) => ({
+      url: `https://private.example/${pathname}`,
+      downloadUrl: `https://private.example/${pathname}?download=1`,
+      pathname,
+      contentType: "image/png",
+      contentDisposition: "inline",
+    }));
+
+    await expect(
+      persistDecompositionImages(
+        "decomposition-id",
+        [
+          { zIndex: 0, url: "https://provider.example/background.png" },
+          { zIndex: 1, url: "https://provider.example/layer.png" },
+        ],
+        Date.now() + 5_000,
+      ),
+    ).resolves.toEqual([
+      {
+        zIndex: 0,
+        url: "https://private.example/decompositions/decomposition-id/0.png",
+        width: 4,
+        height: 3,
+      },
+      {
+        zIndex: 1,
+        url: "https://private.example/decompositions/decomposition-id/1.png",
+        width: 4,
+        height: 3,
+      },
+    ]);
   });
 });

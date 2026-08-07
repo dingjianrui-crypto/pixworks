@@ -16,6 +16,8 @@ import {
 import { sql } from "drizzle-orm";
 import type { AdapterAccount } from "next-auth/adapters";
 
+import type { DecompositionStoredManifest } from "@/lib/decomposition/contracts";
+
 export const pixworksSchema = pgSchema("pixworks");
 
 export const ledgerType = pixworksSchema.enum("ledger_type", [
@@ -389,6 +391,7 @@ export const tasks = pixworksSchema.table(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     status: taskStatus("status").default("processing").notNull(),
+    taskKind: text("task_kind").default("generation").notNull(),
     productModel: text("product_model").notNull(),
     vendorModelId: text("vendor_model_id").notNull(),
     prompt: text("prompt").notNull(),
@@ -402,6 +405,8 @@ export const tasks = pixworksSchema.table(
     outputBlobUrl: text("output_blob_url"),
     outputWidth: integer("output_width"),
     outputHeight: integer("output_height"),
+    decompositionManifest: jsonb("decomposition_manifest")
+      .$type<DecompositionStoredManifest>(),
     failureCode: text("failure_code"),
     providerRequestId: text("provider_request_id"),
     clientIdempotencyKey: text("client_idempotency_key").notNull(),
@@ -442,6 +447,10 @@ export const tasks = pixworksSchema.table(
     check(
       "tasks_product_model_valid",
       sql`${table.productModel} in ('pixworks_4', 'pixworks_4_pro')`,
+    ),
+    check(
+      "tasks_kind_valid",
+      sql`${table.taskKind} in ('generation', 'editor', 'decomposition')`,
     ),
     check(
       "tasks_resolution_valid",

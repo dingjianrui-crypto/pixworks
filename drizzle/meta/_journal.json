@@ -8,6 +8,13 @@
       "when": 1784983220599,
       "tag": "0000_unusual_cardiac",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1786068681259,
+      "tag": "0001_lethal_tinkerer",
+      "breakpoints": true
     }
   ]
 }

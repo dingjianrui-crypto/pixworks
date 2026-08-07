@@ -438,7 +438,9 @@ export function PrototypeEditor({
         return response.json() as Promise<{ tasks: GenerationTaskResponse[] }>;
       })
       .then(({ tasks }) => {
-        setRecentTasks(tasks.slice(0, 3));
+        setRecentTasks(
+          tasks.filter((task) => task.taskKind !== "decomposition").slice(0, 3),
+        );
       })
       .catch((error: unknown) => {
         if (error instanceof DOMException && error.name === "AbortError")

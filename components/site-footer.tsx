@@ -23,6 +23,7 @@ export function SiteFooter() {
           <h2>Product</h2>
           <Link href="/">AI Image Generator</Link>
           <Link href="/editor">AI Image Editor</Link>
+          <Link href="/decomposer">AI Photo Decomposer</Link>
         </nav>
         <nav
           aria-label="Resources"

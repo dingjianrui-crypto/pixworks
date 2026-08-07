@@ -359,7 +359,9 @@ export function PrototypeHome({
         return response.json() as Promise<{ tasks: GenerationTaskResponse[] }>;
       })
       .then(({ tasks }) => {
-        setRecentTasks(tasks.slice(0, 10));
+        setRecentTasks(
+          tasks.filter((task) => task.taskKind !== "decomposition").slice(0, 10),
+        );
         setRecentSlide(0);
       })
       .catch((error: unknown) => {

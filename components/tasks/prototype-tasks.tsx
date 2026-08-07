@@ -71,9 +71,11 @@ export function PrototypeTasks() {
           rows.map((task) => ({
             id: task.id,
             title:
-              task.prompt.length > 72
-                ? `${task.prompt.slice(0, 69)}…`
-                : task.prompt,
+              task.taskKind === "decomposition" && !task.prompt
+                ? "Automatic layer decomposition"
+                : task.prompt.length > 72
+                  ? `${task.prompt.slice(0, 69)}…`
+                  : task.prompt,
             prompt: task.prompt,
             model:
               task.productModel === "pixworks_4"

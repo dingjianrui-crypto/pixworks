@@ -56,6 +56,7 @@ function serializeTask(task: Task): GenerationTaskResponse {
   return {
     id: task.id,
     status: task.status,
+    taskKind: task.taskKind as GenerationTaskResponse["taskKind"],
     productModel: task.productModel as GenerationTaskResponse["productModel"],
     prompt: task.prompt,
     aspectRatio: task.aspectRatio as GenerationTaskResponse["aspectRatio"],
@@ -314,6 +315,7 @@ export async function POST(request: Request) {
         .insert(tasks)
         .values({
           userId,
+          taskKind: input.operation === "editor" ? "editor" : "generation",
           productModel: input.productModel,
           vendorModelId,
           prompt: input.prompt,
