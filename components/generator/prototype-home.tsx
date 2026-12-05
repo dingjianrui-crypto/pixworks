@@ -122,8 +122,13 @@ const features = [
   },
   {
     title: "Relight a perfume product photo",
-    description:
-      "Compare the glass bottle on a plain stone plinth with the floral scene. The bottle stays centered while the flowers, reflected light, and background change.",
+    description: (
+      <>
+        The bottle stays centered on the stone as flowers and warm reflections
+        fill the scene. To change the setting in your own shot,{" "}
+        <Link href="/editor">edit the background of a product photo</Link>.
+      </>
+    ),
     base: "/images/feature-2-base.jpg",
     result: "/images/feature-2-final.jpg",
     baseAlt: "Glass perfume bottle with a gold cap on a stone plinth",
@@ -134,8 +139,13 @@ const features = [
   },
   {
     title: "Move a product into a new setting",
-    description:
-      "Generate campaign-ready product scenes, packaging variations, and polished creative directions while Pixworks AI balances lighting, perspective, and surface texture.",
+    description: (
+      <>
+        Compare the headphones on a plain backdrop with the desktop scene. To
+        move a product independently of its background,{" "}
+        <Link href="/decomposer">separate a photo into movable layers</Link>.
+      </>
+    ),
     base: "/images/feature-3-base.jpg",
     result: "/images/feature-3-final.jpg",
     baseAlt: "Dark over-ear headphones against a plain backdrop",

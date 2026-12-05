@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 
+const productionOrigin = "https://pixworks.io";
+
 export const siteOrigin =
-  process.env.VERCEL_ENV === "preview"
-    ? "https://pixworks.io"
-    : new URL(process.env.NEXT_PUBLIC_APP_URL ?? "https://pixworks.io").origin;
+  process.env.NODE_ENV === "production" || process.env.VERCEL_ENV === "preview"
+    ? productionOrigin
+    : new URL(process.env.NEXT_PUBLIC_APP_URL ?? productionOrigin).origin;
 
 const pages = {
   "/": [
