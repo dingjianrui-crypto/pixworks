@@ -10,7 +10,7 @@ export function SiteFooter() {
             <span>Pixworks AI</span>
           </Link>
           <p>
-            Create and refine polished images in seconds with AI. Generate new
+            Create and refine images with AI. Generate new
             visuals from prompts, then edit details, backgrounds, and layouts
             with Pixworks AI.
           </p>
@@ -31,6 +31,7 @@ export function SiteFooter() {
           data-od-id="footer-resource-links"
         >
           <h2>Resources</h2>
+          <Link href="/privacy">Privacy Policy</Link>
           <Link href="/terms">Terms &amp; Conditions</Link>
           <Link href="/pricing">Pricing</Link>
           <Link href="/contact">Contact US</Link>

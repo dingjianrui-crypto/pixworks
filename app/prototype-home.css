@@ -3066,3 +3066,19 @@ a:focus-visible {
     padding-top: 24px;
   }
 }
+
+.signup-credit-note a,
+.page-heading p a,
+.workflow-heading a,
+.image-text-content p a,
+.faq-answer a {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.workflow-step img {
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+  margin-bottom: 0.75rem;
+}

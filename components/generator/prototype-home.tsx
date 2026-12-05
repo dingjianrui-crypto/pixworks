@@ -5,6 +5,7 @@
 import { upload } from "@vercel/blob/client";
 import { CircleArrowDown } from "lucide-react";
 import { signIn } from "next-auth/react";
+import Image from "next/image";
 import Link from "next/link";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 
@@ -86,21 +87,21 @@ const ratios = [
 const recentImages = [
   {
     src: "/images/scene-1.jpg",
-    alt: "Pixworks AI recent scene result one",
+    alt: "Tower Bridge before and after a sunset lighting change",
     prompt:
       "Show Tower Bridge in beautiful weather, with the sun setting behind the bridge.",
     odId: "recent-slide-scene-1",
   },
   {
     src: "/images/scene-2.jpg",
-    alt: "Pixworks AI recent scene result two",
+    alt: "Two views of a narrow street before and after removing pedestrians",
     prompt:
       "Remove the people from the image and show the street without any people.",
     odId: "recent-slide-scene-2",
   },
   {
     src: "/images/scene-3.jpg",
-    alt: "Pixworks AI recent scene result three",
+    alt: "Studio portrait and a fashion cover with the subject in a black dress",
     prompt:
       "Transform the provided image into a sophisticated high-fashion magazine cover with a sleek black dress.",
     odId: "recent-slide-scene-3",
@@ -109,36 +110,36 @@ const recentImages = [
 
 const features = [
   {
-    title: "Best Pixworks AI Generator for Consistent Characters",
+    title: "Change an outfit using a character reference",
     description:
-      "Pixworks AI keeps faces, proportions, lighting, and style consistent across generated poses, outfits, and scenes so creators can build repeatable visual stories.",
+      "Compare the black and red dresses. The subject keeps the same pose against the studio backdrop.",
     base: "/images/feature-1-base.jpg",
     result: "/images/feature-1-final.jpg",
-    baseAlt: "Original character reference",
-    resultAlt: "Pixworks AI consistent character result",
+    baseAlt: "Studio portrait of a woman wearing a black dress",
+    resultAlt: "Same pose with a red dress and red shoes",
     label: "Compare original and generated character image",
     odId: "feature-compare-consistency",
   },
   {
-    title: "Precision Image Generation with Pixworks AI Online",
+    title: "Relight a perfume product photo",
     description:
-      "Create specific product angles, scenes, outfits, or visual styles without starting from a blank prompt. Reference-guided generation stays focused on the result you describe.",
+      "Compare the glass bottle on a plain stone plinth with the floral scene. The bottle stays centered while the flowers, reflected light, and background change.",
     base: "/images/feature-2-base.jpg",
     result: "/images/feature-2-final.jpg",
-    baseAlt: "Original product reference",
-    resultAlt: "Pixworks AI precision image result",
+    baseAlt: "Glass perfume bottle with a gold cap on a stone plinth",
+    resultAlt: "The perfume bottle surrounded by white flowers in golden light",
     label: "Compare original and generated product image",
     odId: "feature-compare-precision",
     reverse: true,
   },
   {
-    title: "Seamless Product Visual Creation",
+    title: "Move a product into a new setting",
     description:
       "Generate campaign-ready product scenes, packaging variations, and polished creative directions while Pixworks AI balances lighting, perspective, and surface texture.",
     base: "/images/feature-3-base.jpg",
     result: "/images/feature-3-final.jpg",
-    baseAlt: "Original campaign visual reference",
-    resultAlt: "Pixworks AI product visual result",
+    baseAlt: "Dark over-ear headphones against a plain backdrop",
+    resultAlt: "Over-ear headphones on a desk beside a laptop",
     label: "Compare original and generated campaign image",
     odId: "feature-compare-product-visual",
   },
@@ -151,8 +152,8 @@ const useCases = [
       "Build clean product listings, remove distracting scenes, and align every SKU to the same visual system.",
     base: "/images/use-case-1-base.jpg",
     result: "/images/use-case-1-final.jpg",
-    baseAlt: "Original e-commerce product image",
-    resultAlt: "Pixworks AI e-commerce product result",
+    baseAlt: "White sneakers against a pale studio background",
+    resultAlt: "White sneakers on a wooden floor beside a rug",
     label: "Compare original and Pixworks e-commerce result",
     odId: "use-case-commerce",
     compareOdId: "use-case-compare-commerce",
@@ -163,8 +164,8 @@ const useCases = [
       "Turn quick captures into polished posts with prompt-based background, style, and lighting updates.",
     base: "/images/use-case-2-base.jpg",
     result: "/images/use-case-2-final.jpg",
-    baseAlt: "Original creator image",
-    resultAlt: "Pixworks AI creator image result",
+    baseAlt: "Woman holding a cup at a sidewalk café",
+    resultAlt: "Café portrait in warm evening light",
     label: "Compare original and Pixworks creator result",
     odId: "use-case-social",
     compareOdId: "use-case-compare-social",
@@ -175,7 +176,7 @@ const useCases = [
       "Create campaign-ready product visuals without waiting for a full retouching pipeline.",
     base: "/images/use-case-3-base.jpg",
     result: "/images/use-case-3-final.jpg",
-    baseAlt: "Original marketing image",
+    baseAlt: "Dropper bottle on a plain grey surface",
     resultAlt: "Pixworks AI marketing image result",
     label: "Compare original and Pixworks marketing result",
     odId: "use-case-marketing",
@@ -187,33 +188,11 @@ const useCases = [
       "Restore old shots, improve lighting, or remove unwanted objects with simple instructions.",
     base: "/images/use-case-4-base.jpg",
     result: "/images/use-case-4-final.jpg",
-    baseAlt: "Original personal photo",
-    resultAlt: "Pixworks AI personal photo result",
+    baseAlt: "Faded outdoor family portrait",
+    resultAlt: "Family portrait with restored color and contrast",
     label: "Compare original and Pixworks personal result",
     odId: "use-case-personal",
     compareOdId: "use-case-compare-personal",
-  },
-];
-
-const faqs = [
-  {
-    question: "What is Pixworks AI?",
-    answer:
-      "Pixworks AI is a prompt-based photo generator for product visuals, portraits, campaign scenes, and reference-guided image creation.",
-  },
-  {
-    question: "Do I need to sign up?",
-    answer:
-      "This prototype keeps the same instant-use flow as the reference, with account features represented through My Creations.",
-  },
-  {
-    question: "What files are supported?",
-    answer: "The upload control accepts JPEG, PNG, and WEBP images up to 24MB.",
-  },
-  {
-    question: "Can I use it for commercial visuals?",
-    answer:
-      "Pixworks AI is positioned for product listings, marketing assets, creator posts, and personal image restoration.",
   },
 ];
 
@@ -249,9 +228,22 @@ function CompareSlider({
       data-od-id={odId}
       style={{ "--position": `${position}%` } as CSSProperties}
     >
-      <img alt={baseAlt} className="compare-base" src={base} />
+      <Image
+        width={1448}
+        height={1086}
+        sizes="(max-width: 760px) 90vw, 560px"
+        alt={baseAlt}
+        className="compare-base"
+        src={base}
+      />
       <div className="compare-overlay">
-        <img alt={resultAlt} src={result} />
+        <Image
+          width={1448}
+          height={1086}
+          sizes="(max-width: 760px) 90vw, 560px"
+          alt={resultAlt}
+          src={result}
+        />
       </div>
       <div aria-hidden="true" className="compare-handle">
         <span />
@@ -276,6 +268,41 @@ export function PrototypeHome({
   signupCredits: number;
   userId: string | null;
 }) {
+  const signupNote =
+    signupCredits > 0
+      ? `New accounts receive ${signupCredits.toLocaleString("en-US")} signup credits.`
+      : "Choose a credit pack to fund your first generation.";
+  const faqs = [
+    {
+      question: "What is Pixworks AI?",
+      answer:
+        "Generate an image from a prompt, guide a new composition with a reference photo, or combine several references.",
+    },
+    {
+      question: "Do I need to sign up?",
+      answer: (
+        <>
+          Sign in with Google to generate an image. {signupNote} The Generate
+          Images button shows the credit cost for your settings.{" "}
+          <Link href="/pricing">Compare credit packs</Link>.
+        </>
+      ),
+    },
+    {
+      question: "What files are supported?",
+      answer: "Upload JPEG, PNG, or WebP reference images up to 24 MB each.",
+    },
+    {
+      question: "Can I use my images commercially?",
+      answer: (
+        <>
+          The <Link href="/terms">terms of use</Link> prohibit rights-infringing
+          content. For licensing questions about a particular image or
+          commercial use, <Link href="/contact">contact Pixworks</Link>.
+        </>
+      ),
+    },
+  ];
   const [model, setModel] = useState<Model>("Pixworks AI 4.0");
   const [modelOpen, setModelOpen] = useState(false);
   const [prompt, setPrompt] = useState("");
@@ -360,7 +387,9 @@ export function PrototypeHome({
       })
       .then(({ tasks }) => {
         setRecentTasks(
-          tasks.filter((task) => task.taskKind !== "decomposition").slice(0, 10),
+          tasks
+            .filter((task) => task.taskKind !== "decomposition")
+            .slice(0, 10),
         );
         setRecentSlide(0);
       })
@@ -606,16 +635,16 @@ export function PrototypeHome({
       <section className="hero" data-od-id="hero-editor">
         <div className="hero-content">
           <div className="editor-heading">
-            <h1>AI Photo Generator Free Online</h1>
+            <h1>AI Image Generator</h1>
             <p>
               Generate product shots, portraits, and campaign-ready visuals from
               prompts or reference images in Pixworks AI.
             </p>
-            {!userId && signupCredits > 0 && (
-              <p className="signup-credit-note">
-                Sign up to get {signupCredits} free credits.
-              </p>
-            )}
+            <p className="signup-credit-note">
+              {!userId && <>Sign in with Google to generate. {signupNote} </>}
+              See the credit cost on the Generate Images button.{" "}
+              <Link href="/pricing">Compare credit packs</Link>.
+            </p>
           </div>
           <div className="ai-editor-container" data-od-id="ai-editor-container">
             <div className="editor-main">
@@ -987,7 +1016,13 @@ export function PrototypeHome({
                               }
                               type="button"
                             >
-                              <img alt={image.alt} src={image.src} />
+                              <Image
+                                alt={image.alt}
+                                src={image.src}
+                                width={887}
+                                height={1774}
+                                sizes="(max-width: 760px) 90vw, 420px"
+                              />
                             </button>
                             <a
                               aria-label={`Download recent example ${index + 1}`}
@@ -1074,6 +1109,15 @@ export function PrototypeHome({
               <div className="image-text-content">
                 <h2>{feature.title}</h2>
                 <p>{feature.description}</p>
+                {feature.odId === "feature-compare-precision" && (
+                  <p>
+                    Try a similar shot with your own bottle photo. Choose
+                    Pixworks AI 4.0, 2K, and 4:3. Suggested prompt: “Keep the
+                    bottle and gold cap centered on the stone. Add white flowers
+                    around the edges and warm light from the left. Preserve the
+                    label.”
+                  </p>
+                )}
               </div>
               <CompareSlider {...feature} />
             </div>
@@ -1083,9 +1127,7 @@ export function PrototypeHome({
 
       <section className="section-band alt" data-od-id="use-cases">
         <div className="container">
-          <h2 className="section-title">
-            Real-World Use Cases for the Free AI Photo Generator
-          </h2>
+          <h2 className="section-title">Ways to use the AI image generator</h2>
           <div className="use-cases-grid">
             {useCases.map((useCase) => (
               <article
@@ -1112,7 +1154,7 @@ export function PrototypeHome({
           <div className="why-use-grid">
             <article className="why-use-item">
               <div className="why-use-icon">✎</div>
-              <h3>Professional-Grade Generation Online</h3>
+              <h3>Generate from a prompt</h3>
               <p>
                 Product shots, portrait concepts, lifestyle scenes, and style
                 variations live in one browser-accessible generator.
@@ -1120,18 +1162,16 @@ export function PrototypeHome({
             </article>
             <article className="why-use-item">
               <div className="why-use-icon">◐</div>
-              <h3>Cleaner Prompts, Stronger Results</h3>
+              <h3>Guide a scene with references</h3>
               <p>
-                The generator preserves key visual direction while creating
-                polished images from the scene you describe.
+                Upload a reference, then describe the subject, lighting, or background you want to change.
               </p>
             </article>
             <article className="why-use-item">
               <div className="why-use-icon">◎</div>
-              <h3>Multiple Models for Every Workflow</h3>
+              <h3>Choose an output size</h3>
               <p>
-                Choose faster drafts, sharper product detail, or safer text
-                handling depending on the image you want to create.
+                Choose a model to see its supported resolutions. The credit estimate updates when you change the output size.
               </p>
             </article>
           </div>
@@ -1148,7 +1188,7 @@ export function PrototypeHome({
               {[
                 [
                   "Select Your Pixworks Model",
-                  "Pick a model based on speed, detail, or text stability.",
+                  "Pick a model and one of its supported output resolutions.",
                 ],
                 [
                   "Upload Reference Images",
@@ -1173,45 +1213,14 @@ export function PrototypeHome({
               ))}
             </div>
             <div className="visual-card">
-              <img
-                alt="Pixworks AI workflow preview"
+              <Image
+                width={1448}
+                height={1086}
+                sizes="(max-width: 760px) 90vw, 520px"
+                alt="Generator controls for choosing a model, adding references, and entering a prompt"
                 src="/images/how-to.jpg"
               />
             </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="section-band" data-od-id="testimonials">
-        <div className="container">
-          <h2 className="section-title">What Users Say About Pixworks AI</h2>
-          <div className="testimonials-slider">
-            <article className="testimonial">
-              <div className="testimonial-avatar">S</div>
-              <div className="testimonial-text">
-                “The background edits are clean enough for store listings, and
-                the prompt workflow is fast.”
-              </div>
-              <div className="testimonial-author">- Laura K., Store Owner</div>
-            </article>
-            <article className="testimonial">
-              <div className="testimonial-avatar">M</div>
-              <div className="testimonial-text">
-                “I use Pixworks AI to upscale and clean older images before
-                publishing.”
-              </div>
-              <div className="testimonial-author">- Mike J., Publisher</div>
-            </article>
-            <article className="testimonial">
-              <div className="testimonial-avatar">P</div>
-              <div className="testimonial-text">
-                “It handles product glare and messy backgrounds better than our
-                old manual workflow.”
-              </div>
-              <div className="testimonial-author">
-                - Priya S., E-commerce Lead
-              </div>
-            </article>
           </div>
         </div>
       </section>

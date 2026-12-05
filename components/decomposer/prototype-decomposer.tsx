@@ -13,6 +13,8 @@ import {
   Save,
   Undo2,
 } from "lucide-react";
+import NextImage from "next/image";
+import Link from "next/link";
 import { signIn } from "next-auth/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Group, Image as KonvaImage, Layer, Rect, Stage } from "react-konva";
@@ -180,10 +182,10 @@ function layersFromResponse(response: DecompositionTaskResponse) {
       order: layer.zIndex,
       x: absolute?.[0] ?? 0,
       y: absolute?.[1] ?? 0,
-      canvasWidth: absolute ? absolute[2] - absolute[0] : response.width ?? 1,
+      canvasWidth: absolute ? absolute[2] - absolute[0] : (response.width ?? 1),
       canvasHeight: absolute
         ? absolute[3] - absolute[1]
-        : response.height ?? 1,
+        : (response.height ?? 1),
     };
   });
 }
@@ -500,8 +502,7 @@ export function PrototypeDecomposer({
         }),
       });
       const body = (await response.json()) as
-        | DecompositionTaskResponse
-        | { error?: { message?: string } };
+        DecompositionTaskResponse | { error?: { message?: string } };
       if (!response.ok) {
         throw new Error(
           "error" in body
@@ -525,7 +526,9 @@ export function PrototypeDecomposer({
       setCanvasView("layers");
       setZoom(1);
       setPan({ x: 0, y: 0 });
-      setStatus(`${nextLayers.length} editable layers are ready to reorganize.`);
+      setStatus(
+        `${nextLayers.length} editable layers are ready to reorganize.`,
+      );
     } catch (nextError) {
       setStatus("Image ready. Adjust the prompt and try again.");
       setError(
@@ -554,7 +557,8 @@ export function PrototypeDecomposer({
         <h1>AI Photo Decomposer</h1>
         <p>
           Separate a flat image into editable layers, then reorder, hide, and
-          reposition each element to build a new composition.
+          reposition each element to build a new composition. Preview the cost
+          before submitting. <Link href="/pricing">See credit pricing</Link>.
         </p>
       </div>
 
@@ -661,10 +665,14 @@ export function PrototypeDecomposer({
                     draggable={panMode}
                     onDragEnd={(event) => {
                       setPan({
-                        x: event.currentTarget.x() -
-                          (boardSize.width - activeSize.width * canvasScale) / 2,
-                        y: event.currentTarget.y() -
-                          (boardSize.height - activeSize.height * canvasScale) / 2,
+                        x:
+                          event.currentTarget.x() -
+                          (boardSize.width - activeSize.width * canvasScale) /
+                            2,
+                        y:
+                          event.currentTarget.y() -
+                          (boardSize.height - activeSize.height * canvasScale) /
+                            2,
                       });
                     }}
                     ref={stageGroupRef}
@@ -682,7 +690,10 @@ export function PrototypeDecomposer({
                       y={0}
                     />
                     {canvasView === "source" || layers.length === 0 ? (
-                      <SourceCanvasImage source={sourceUrl} size={sourceSize!} />
+                      <SourceCanvasImage
+                        source={sourceUrl}
+                        size={sourceSize!}
+                      />
                     ) : (
                       renderLayers.map((layer) => (
                         <DecomposedCanvasImage
@@ -767,9 +778,7 @@ export function PrototypeDecomposer({
                     </span>
                     <span className="layer-copy">
                       <strong>{layer.name ?? "Background"}</strong>
-                      <span>
-                        {layer.description ?? "Base layer"}
-                      </span>
+                      <span>{layer.description ?? "Base layer"}</span>
                     </span>
                     <button
                       aria-label={`${layer.visible ? "Hide" : "Show"} ${layer.name ?? "Background"} layer`}
@@ -787,7 +796,11 @@ export function PrototypeDecomposer({
                       }}
                       type="button"
                     >
-                      {layer.visible ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}
+                      {layer.visible ? (
+                        <Eye aria-hidden="true" />
+                      ) : (
+                        <EyeOff aria-hidden="true" />
+                      )}
                     </button>
                   </article>
                 ))}
@@ -857,29 +870,52 @@ export function PrototypeDecomposer({
 
       <section className="simple-card workflow-card recent-tasks-panel">
         <div className="workflow-heading">
-          <h2>Recompose without rebuilding</h2>
+          <h2>Move the sun in a landscape illustration</h2>
           <p>
-            Turn one finished image into a flexible scene. The decomposer
-            isolates meaningful elements so you can test alternate arrangements
-            while preserving visual quality.
+            This illustrated example shows how layers work. To try the workflow,{" "}
+            <a href="/images/landscape-source.png" download>
+              download the source PNG
+            </a>{" "}
+            and open it in the canvas.
           </p>
         </div>
         <div className="workflow-grid">
-          <article className="workflow-step">
-            <span>01 / UPLOAD</span>
-            <h3>Start with one image</h3>
-            <p>Open a JPG or PNG and keep its full composition visible.</p>
-          </article>
-          <article className="workflow-step">
-            <span>02 / DECOMPOSE</span>
-            <h3>Extract editable layers</h3>
-            <p>Separate subjects, objects, text, and background into a stack.</p>
-          </article>
-          <article className="workflow-step">
-            <span>03 / RECOMPOSE</span>
-            <h3>Explore new layouts</h3>
-            <p>Reorder, hide, and move pieces to create alternate compositions.</p>
-          </article>
+          {[
+            {
+              file: "landscape-source",
+              title: "Start with a flat image",
+              alt: "Orange sun at the left above two rows of teal hills",
+              caption: "The sun, sky, and hills share one PNG.",
+            },
+            {
+              file: "landscape-layers",
+              title: "Separate the elements",
+              alt: "Sky, sun, and hills displayed as three separate pieces",
+              caption:
+                "Suggested instruction: “Separate the sun, the hills, and the pale sky into individual layers.”",
+            },
+            {
+              file: "landscape-recomposed",
+              title: "Reposition the sun",
+              alt: "The same landscape with the sun over the right hillside",
+              caption:
+                "Select the sun layer and drag it to the right. The hills and sky stay in place.",
+            },
+          ].map((step) => (
+            <figure className="workflow-step" key={step.file}>
+              <NextImage
+                src={`/images/${step.file}.png`}
+                width={720}
+                height={540}
+                sizes="(max-width: 760px) 90vw, 360px"
+                alt={step.alt}
+              />
+              <figcaption>
+                <h3>{step.title}</h3>
+                <p>{step.caption}</p>
+              </figcaption>
+            </figure>
+          ))}
         </div>
       </section>
     </main>

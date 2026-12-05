@@ -2,6 +2,10 @@ import { Clock3, Mail } from "lucide-react";
 
 import { Card } from "@/components/ui/card";
 
+import { pageMetadata } from "@/lib/search";
+
+export const metadata = pageMetadata("/contact");
+
 export default function ContactPage() {
   return (
     <section className="min-h-[calc(100vh-17rem)] bg-slate-50 px-4 py-16 sm:px-6 lg:px-8">

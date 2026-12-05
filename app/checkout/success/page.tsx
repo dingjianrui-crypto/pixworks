@@ -11,6 +11,8 @@ import { getServerEnv } from "@/lib/env";
 import { createStripeClient } from "@/lib/stripe/client";
 import { processStripeCheckoutEvent } from "@/lib/stripe/fulfillment";
 
+export const metadata = { robots: { index: false } };
+
 export const dynamic = "force-dynamic";
 
 async function findPayment(userId: string, checkoutSessionId: string) {

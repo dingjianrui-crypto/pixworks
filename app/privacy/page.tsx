@@ -1,3 +1,7 @@
+import { pageMetadata } from "@/lib/search";
+
+export const metadata = pageMetadata("/privacy");
+
 export default function PrivacyPage() {
   return (
     <article className="mx-auto max-w-3xl px-4 py-16 sm:px-6">

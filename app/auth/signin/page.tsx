@@ -4,6 +4,8 @@ import Link from "next/link";
 import { SignInButton } from "@/components/auth/sign-in-button";
 import { Card } from "@/components/ui/card";
 
+export const metadata = { robots: { index: false } };
+
 export default async function SignInPage({
   searchParams,
 }: {

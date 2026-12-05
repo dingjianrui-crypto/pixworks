@@ -4,6 +4,7 @@ import { signIn } from "next-auth/react";
 import Link from "next/link";
 import { useState } from "react";
 
+import { creditPacks } from "@/lib/pricing/credit-packs";
 import type { CreditPackCode } from "@/lib/stripe/packs";
 
 const packs = [
@@ -12,8 +13,6 @@ const packs = [
     name: "Starter",
     description:
       "For quick edits, small campaigns, and first Pixworks AI tests.",
-    price: "10",
-    credits: "10,000 credits",
     cta: "Get Starter",
     featured: false,
     features: [
@@ -25,14 +24,11 @@ const packs = [
   {
     id: "pro",
     name: "Pro",
-    description:
-      "For higher-volume product, creator, and marketing workflows.",
-    price: "50",
-    credits: "50,500 credits",
+    description: "For higher-volume product, creator, and marketing workflows.",
     cta: "Get Pro",
     featured: true,
     features: [
-      "50,000 credits plus 500 bonus",
+      "Exact task pricing shown first",
       "One-time purchase with no subscription",
       "Failed generations are refunded",
     ],
@@ -64,8 +60,7 @@ export function PrototypePricing({ signedIn }: { signedIn: boolean }) {
         body: JSON.stringify({ packCode }),
       });
       const body = (await response.json()) as
-        | { url: string }
-        | { error?: { message?: string } };
+        { url: string } | { error?: { message?: string } };
       if (response.status === 401) {
         await signIn("google", { callbackUrl: "/pricing" });
         return;
@@ -97,8 +92,8 @@ export function PrototypePricing({ signedIn }: { signedIn: boolean }) {
         <div className="guide-header">
           <h1 className="guide-title">Pixworks AI Pricing</h1>
           <p className="guide-subtitle">
-            Get faster processing and higher-quality image edits with Pixworks
-            credit bundles. Checkout is handled through Stripe.
+            Buy credits for image generation, editing, and decomposition. Prices
+            are in US dollars. Each pack is a one-time purchase through Stripe.
           </p>
         </div>
 
@@ -110,17 +105,21 @@ export function PrototypePricing({ signedIn }: { signedIn: boolean }) {
               key={pack.id}
             >
               {pack.featured && (
-                <div className="popular-badge">Most Popular</div>
+                <div className="popular-badge">Higher volume</div>
               )}
               <div className="plan-kicker">{pack.name}</div>
               <h2>{pack.name}</h2>
               <p className="plan-subtitle">{pack.description}</p>
               <div className="price-row">
                 <span className="currency">$</span>
-                <span className="price-value">{pack.price}</span>
+                <span className="price-value">
+                  {creditPacks[pack.id].amountUsdCents / 100}
+                </span>
                 <span className="price-term">one time</span>
               </div>
-              <div className="credit-count">{pack.credits}</div>
+              <div className="credit-count">
+                {creditPacks[pack.id].credits.toLocaleString("en-US")} credits
+              </div>
               <button
                 className="plan-button"
                 disabled={pendingPack !== null}
@@ -134,15 +133,14 @@ export function PrototypePricing({ signedIn }: { signedIn: boolean }) {
                   {checkoutStatus}
                 </div>
               )}
-              {pendingPack === null &&
-                checkoutError?.packCode === pack.id && (
-                  <div
-                    aria-live="assertive"
-                    className="checkout-status checkout-status-error"
-                  >
-                    {checkoutError.message}
-                  </div>
-                )}
+              {pendingPack === null && checkoutError?.packCode === pack.id && (
+                <div
+                  aria-live="assertive"
+                  className="checkout-status checkout-status-error"
+                >
+                  {checkoutError.message}
+                </div>
+              )}
               <ul className="plan-features">
                 {pack.features.map((feature) => (
                   <li key={feature}>{feature}</li>
@@ -151,14 +149,11 @@ export function PrototypePricing({ signedIn }: { signedIn: boolean }) {
             </article>
           ))}
 
-          <article
-            className="price-card"
-            data-od-id="pricing-enterprise"
-          >
+          <article className="price-card" data-od-id="pricing-enterprise">
             <div className="plan-kicker">Enterprise</div>
             <h2>Enterprise</h2>
             <p className="plan-subtitle">
-              For shared teams that need managed credits and billing support.
+              Discuss credit volume and billing requirements with the Pixworks team.
             </p>
             <div className="price-row">
               <span className="price-value enterprise-price">Custom</span>
@@ -167,11 +162,6 @@ export function PrototypePricing({ signedIn }: { signedIn: boolean }) {
             <Link className="plan-button" href="/contact">
               Contact Sales
             </Link>
-            <ul className="plan-features">
-              <li>Team credit allocation</li>
-              <li>Shared creation history</li>
-              <li>Stripe invoice support</li>
-            </ul>
           </article>
         </div>
 
@@ -197,16 +187,14 @@ export function PrototypePricing({ signedIn }: { signedIn: boolean }) {
               <strong>Payment method:</strong> Pixworks AI uses secure Stripe
               Checkout for one-time credit purchases.
             </div>
-            <h3 className="step-title">
-              Step 1: Choose a credit bundle
-            </h3>
+            <h3 className="step-title">Step 1: Choose a credit bundle</h3>
             <p className="text-body">
               Start from the bundle cards above, then continue to Stripe
               Checkout. The selected package is shown before payment.
             </p>
             <div className="package-example">
               <span className="package-name">
-                Example package: Pro - 50,500 Pixworks credits
+                Pro pack · {creditPacks.pro.credits.toLocaleString("en-US")} credits
               </span>
               <span className="secure-badge">Stripe secure checkout</span>
             </div>
@@ -224,8 +212,8 @@ export function PrototypePricing({ signedIn }: { signedIn: boolean }) {
             </ol>
             <h3 className="step-title">Step 3: Return to Pixworks AI</h3>
             <p className="text-body">
-              After payment succeeds, Stripe redirects users back to Pixworks
-              AI and the new credits appear in the workspace balance.
+              After payment succeeds, Stripe redirects users back to Pixworks AI
+              and the new credits appear in the workspace balance.
             </p>
             <ul className="list-disc-custom">
               <li>Successful payments show a confirmation state.</li>

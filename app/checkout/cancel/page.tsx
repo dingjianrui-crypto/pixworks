@@ -1,6 +1,8 @@
 import { ArrowLeft, CreditCard } from "lucide-react";
 import Link from "next/link";
 
+export const metadata = { robots: { index: false } };
+
 export default function CheckoutCancelPage() {
   return (
     <section className="grid min-h-[calc(100vh-17rem)] place-items-center bg-slate-50 px-4 py-16">

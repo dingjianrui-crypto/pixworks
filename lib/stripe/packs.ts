@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { creditPacks } from "@/lib/pricing/credit-packs";
 import type { ServerEnv } from "@/lib/env";
 
 export const creditPackCodes = ["starter", "pro"] as const;
@@ -10,17 +11,6 @@ export const checkoutSessionRequestSchema = z
     packCode: z.enum(creditPackCodes),
   })
   .strict();
-
-const packSnapshots = {
-  starter: {
-    amountUsdCents: 1_000,
-    credits: 10_000n,
-  },
-  pro: {
-    amountUsdCents: 5_000,
-    credits: 50_500n,
-  },
-} as const;
 
 export function getCreditPack(
   packCode: CreditPackCode,
@@ -38,7 +28,7 @@ export function getCreditPack(
 
   return {
     code: packCode,
-    ...packSnapshots[packCode],
+    ...creditPacks[packCode],
     stripePriceId,
   };
 }

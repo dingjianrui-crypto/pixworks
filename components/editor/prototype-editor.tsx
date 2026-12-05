@@ -12,6 +12,7 @@ import {
   Undo2,
 } from "lucide-react";
 import { signIn } from "next-auth/react";
+import NextImage from "next/image";
 import Link from "next/link";
 import {
   type PointerEvent as ReactPointerEvent,
@@ -271,9 +272,22 @@ function EditorFeatureCompareSlider({
       data-od-id={odId}
       style={{ "--position": `${position}%` } as CSSProperties}
     >
-      <img alt={baseAlt} className="compare-base" src={base} />
+      <NextImage
+        width={800}
+        height={600}
+        sizes="(max-width: 760px) 90vw, 560px"
+        alt={baseAlt}
+        className="compare-base"
+        src={base}
+      />
       <div className="compare-overlay">
-        <img alt={resultAlt} src={result} />
+        <NextImage
+          width={800}
+          height={600}
+          sizes="(max-width: 760px) 90vw, 560px"
+          alt={resultAlt}
+          src={result}
+        />
       </div>
       <div aria-hidden="true" className="compare-handle">
         <span />
@@ -809,7 +823,9 @@ export function PrototypeEditor({
         <h1>AI Photo Editor</h1>
         <p>
           Edit, retouch, replace backgrounds, and refine uploaded images with
-          Pixworks AI&apos;s focused prompt-based editor.
+          Pixworks AI&apos;s focused prompt-based editor. Preview the credit
+          cost before generating.{" "}
+          <Link href="/pricing">See credit pricing</Link>.
         </p>
       </div>
 
@@ -1275,18 +1291,18 @@ export function PrototypeEditor({
             <div className="image-text-content">
               <h2>Place New Objects Exactly Where You Want</h2>
               <p>
-                Draw a box anywhere in your image and describe what to add.
-                Pixworks AI uses your selected area to control placement, scale,
-                perspective, and lighting for a natural-looking result.
+                Draw boxes on the pavement beside the café. Try the instruction
+                “Add small café tables and chairs inside the marked areas.” Drag
+                the slider to see the furniture placed along the street.
               </p>
             </div>
             <EditorFeatureCompareSlider
               base="/images/editor-object-placement-base.webp"
-              baseAlt="Original image before object placement"
+              baseAlt="Street café with boxes marked on the pavement"
               label="Compare before and after object placement"
               odId="editor-feature-box-placement"
               result="/images/editor-object-placement-final.webp"
-              resultAlt="Pixworks AI object placement result"
+              resultAlt="Small tables and chairs on the café pavement"
             />
           </div>
 
@@ -1294,19 +1310,19 @@ export function PrototypeEditor({
             <div className="image-text-content">
               <h2>Edit Specific Areas Without Changing the Rest</h2>
               <p>
-                Brush over any part of your image and describe the change you
-                want. Pixworks AI updates only the selected region while
-                preserving the surrounding composition, details, and visual
-                style.
+                Trace the open sky above the boulevard with the brush. Try “Add
+                soft clouds in the marked sky.” Compare the new clouds above the
+                rooftops. To move an existing object independently, use the{" "}
+                <Link href="/decomposer">photo decomposer</Link>.
               </p>
             </div>
             <EditorFeatureCompareSlider
               base="/images/editor-brush-edit-base.webp"
-              baseAlt="Original image before brush edit"
+              baseAlt="Boulevard with blue brush marks in the sky"
               label="Compare before and after brush edit"
               odId="editor-feature-brush-editing"
               result="/images/editor-brush-edit-final.webp"
-              resultAlt="Pixworks AI brush edit result"
+              resultAlt="Soft clouds above the boulevard rooftops"
             />
           </div>
         </div>

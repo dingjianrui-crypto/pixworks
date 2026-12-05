@@ -3,12 +3,13 @@ import type { Metadata } from "next";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 
+import { siteOrigin } from "@/lib/search";
+
 import "./globals.css";
 
 export const metadata: Metadata = {
-  metadataBase: new URL(
-    process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000",
-  ),
+  metadataBase: new URL(siteOrigin),
+  robots: process.env.VERCEL_ENV === "preview" ? { index: false } : undefined,
   title: {
     default: "Pixworks AI — Create and edit images with AI",
     template: "%s · Pixworks AI",
