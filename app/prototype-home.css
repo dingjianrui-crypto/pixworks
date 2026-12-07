@@ -2287,6 +2287,11 @@ a:focus-visible {
   font-size: 12px;
   font-weight: 700;
 }
+.admin-users-table .admin-credit-balance {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 .admin-price-table input {
   width: 120px;
   padding: 8px 9px;

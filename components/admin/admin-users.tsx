@@ -1,10 +1,11 @@
-import { desc } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import Link from "next/link";
 
 import { db } from "@/lib/db";
-import { users } from "@/lib/db/schema";
+import { creditAccounts, users } from "@/lib/db/schema";
 
 const PAGE_SIZE = 50;
+const creditFormat = new Intl.NumberFormat("en");
 const dateFormat = new Intl.DateTimeFormat("en", {
   dateStyle: "medium",
   timeStyle: "medium",
@@ -28,8 +29,10 @@ export async function AdminUsers({ requestedPage }: { requestedPage: number }) {
       email: users.email,
       createdAt: users.createdAt,
       lastLoginAt: users.lastLoginAt,
+      balance: creditAccounts.balance,
     })
     .from(users)
+    .leftJoin(creditAccounts, eq(creditAccounts.userId, users.id))
     .orderBy(desc(users.createdAt), desc(users.id))
     .limit(PAGE_SIZE)
     .offset((page - 1) * PAGE_SIZE);
@@ -49,6 +52,9 @@ export async function AdminUsers({ requestedPage }: { requestedPage: number }) {
                 <th scope="col">Email</th>
                 <th scope="col">Registered (UTC)</th>
                 <th scope="col">Last login (UTC)</th>
+                <th scope="col" className="admin-credit-balance">
+                  Remaining credits
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -65,6 +71,9 @@ export async function AdminUsers({ requestedPage }: { requestedPage: number }) {
                     ) : (
                       "Unknown"
                     )}
+                  </td>
+                  <td className="admin-credit-balance">
+                    {creditFormat.format(user.balance ?? 0n)}
                   </td>
                 </tr>
               ))}
