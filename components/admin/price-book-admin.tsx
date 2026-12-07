@@ -55,10 +55,8 @@ function formatDate(value: string) {
 }
 
 export function PriceBookAdmin({
-  adminEmail,
   initialBooks,
 }: {
-  adminEmail: string;
   initialBooks: AdminPriceBook[];
 }) {
   const initialSelection =
@@ -231,15 +229,11 @@ export function PriceBookAdmin({
   }
 
   return (
-    <main className="simple-page admin-page">
-      <div className="page-heading admin-heading">
-        <span className="admin-eyebrow">Restricted administration</span>
-        <h1>Price Books</h1>
-        <p>
-          Signed in as {adminEmail}. Active pricing is read-only; create a
-          draft, review every rule, then activate it atomically.
-        </p>
-      </div>
+    <>
+      <p className="admin-section-description">
+        Active pricing is read-only. Create a draft, review its rules, then
+        activate it.
+      </p>
 
       <section className="simple-card admin-overview">
         <div>
@@ -362,7 +356,7 @@ export function PriceBookAdmin({
             </div>
 
             <div className="admin-table-scroll">
-              <table className="admin-price-table">
+              <table className="admin-table admin-price-table">
                 <thead>
                   <tr>
                     <th>Model</th>
@@ -523,6 +517,6 @@ export function PriceBookAdmin({
           </div>
         )}
       </section>
-    </main>
+    </>
   );
 }

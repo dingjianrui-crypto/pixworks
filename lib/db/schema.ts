@@ -62,6 +62,10 @@ export const users = pixworksSchema.table(
     })
       .defaultNow()
       .notNull(),
+    lastLoginAt: timestamp("last_login_at", {
+      mode: "date",
+      withTimezone: true,
+    }),
     updatedAt: timestamp("updated_at", {
       mode: "date",
       withTimezone: true,

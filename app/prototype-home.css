@@ -2094,14 +2094,33 @@ a:focus-visible {
 .admin-heading {
   max-width: 800px;
 }
-.admin-eyebrow {
-  display: inline-flex;
-  margin-bottom: 8px;
-  color: var(--accent);
-  font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+.admin-tabs {
+  display: flex;
+  gap: 8px;
+  max-width: 1180px;
+  margin: 0 auto 18px;
+  border-bottom: 1px solid rgb(229 231 235);
+}
+.admin-tabs a {
+  padding: 10px 16px;
+  border-bottom: 2px solid transparent;
+  color: rgb(75 85 99);
+  font-size: 14px;
+  font-weight: 750;
+  text-decoration: none;
+}
+.admin-tabs a:hover,
+.admin-tabs a[aria-current="page"] {
+  color: rgb(17 24 39);
+}
+.admin-tabs a[aria-current="page"] {
+  border-bottom-color: var(--accent);
+}
+.admin-section-description {
+  max-width: 1180px;
+  margin: 0 auto 16px;
+  color: rgb(75 85 99);
+  font-size: 14px;
 }
 .admin-overview {
   display: grid;
@@ -2235,19 +2254,27 @@ a:focus-visible {
   overflow-x: auto;
   border-top: 1px solid rgb(229 231 235);
 }
-.admin-price-table {
+.admin-table {
   width: 100%;
-  min-width: 1180px;
   border-collapse: collapse;
 }
-.admin-price-table th,
-.admin-price-table td {
+.admin-price-table {
+  min-width: 1180px;
+}
+.admin-users-table :is(th, time) {
+  white-space: nowrap;
+}
+.admin-users-table td {
+  overflow-wrap: anywhere;
+}
+.admin-table th,
+.admin-table td {
   padding: 11px 12px;
   border-bottom: 1px solid rgb(229 231 235);
   text-align: left;
   vertical-align: middle;
 }
-.admin-price-table th {
+.admin-table th {
   color: rgb(75 85 99);
   background: rgb(249 250 251);
   font-size: 11px;
@@ -2255,7 +2282,7 @@ a:focus-visible {
   letter-spacing: 0.025em;
   text-transform: uppercase;
 }
-.admin-price-table td {
+.admin-table td {
   color: rgb(55 65 81);
   font-size: 12px;
   font-weight: 700;
@@ -2295,6 +2322,16 @@ a:focus-visible {
 .admin-table-pagination button {
   min-height: 34px;
   padding: 0 13px;
+}
+.admin-table-pagination a {
+  padding: 8px 12px;
+  border: 1px solid rgb(209 213 219);
+  border-radius: 8px;
+  color: rgb(17 24 39);
+  text-decoration: none;
+}
+.admin-table-pagination a:hover {
+  background: rgb(249 250 251);
 }
 .toolbar {
   display: flex;

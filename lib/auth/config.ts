@@ -1,6 +1,7 @@
 import "server-only";
 
 import { DrizzleAdapter } from "@auth/drizzle-adapter";
+import { eq, sql } from "drizzle-orm";
 import NextAuth, { type NextAuthConfig } from "next-auth";
 import type { Adapter } from "next-auth/adapters";
 import Google from "next-auth/providers/google";
@@ -59,6 +60,18 @@ export const authConfig = {
   pages: {
     signIn: "/auth/signin",
     error: "/auth/signin",
+  },
+  events: {
+    async signIn({ user }) {
+      if (!user.id) return;
+
+      await db
+        .update(users)
+        .set({
+          lastLoginAt: sql`greatest(${users.lastLoginAt}, statement_timestamp())`,
+        })
+        .where(eq(users.id, user.id));
+    },
   },
   callbacks: {
     async session({ session, user }) {

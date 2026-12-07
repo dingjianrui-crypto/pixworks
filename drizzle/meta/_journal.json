@@ -15,6 +15,13 @@
       "when": 1786068681259,
       "tag": "0001_lethal_tinkerer",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796607999263,
+      "tag": "0002_add_last_login_at",
+      "breakpoints": true
     }
   ]
 }
