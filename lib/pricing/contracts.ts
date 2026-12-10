@@ -1,17 +1,46 @@
 import { z } from "zod";
 
-export const productModels = ["pixworks_4", "pixworks_4_pro"] as const;
+export const productModels = [
+  "pixworks_4",
+  "pixworks_4_pro",
+  "pixworks_4_5",
+] as const;
 export const pricingOperations = [
   "text",
   "single_reference",
   "fusion",
   "editor",
 ] as const;
-export const resolutions = ["1k", "2k", "3k", "4k"] as const;
+export const resolutions = ["1k", "1.5k", "2k", "3k", "4k"] as const;
 
 export type ProductModel = (typeof productModels)[number];
 export type PricingOperation = (typeof pricingOperations)[number];
 export type Resolution = (typeof resolutions)[number];
+
+export const productModelConfig: Record<
+  ProductModel,
+  {
+    label: string;
+    resolutions: readonly [Resolution, ...Resolution[]];
+    maxInputs: number;
+  }
+> = {
+  pixworks_4: {
+    label: "Pixworks AI 4.0",
+    resolutions: ["2k", "3k", "4k"],
+    maxInputs: 14,
+  },
+  pixworks_4_pro: {
+    label: "Pixworks AI 4.0 Pro",
+    resolutions: ["1k", "2k"],
+    maxInputs: 10,
+  },
+  pixworks_4_5: {
+    label: "Pixworks AI 4.5",
+    resolutions: ["1k", "1.5k", "2k"],
+    maxInputs: 10,
+  },
+};
 
 export const pricingQuoteRequestSchema = z
   .object({
@@ -22,10 +51,8 @@ export const pricingQuoteRequestSchema = z
   })
   .strict()
   .superRefine((value, context) => {
-    const allowedResolutions: readonly string[] =
-      value.productModel === "pixworks_4"
-        ? ["2k", "3k", "4k"]
-        : ["1k", "2k"];
+    const { resolutions: allowedResolutions, maxInputs } =
+      productModelConfig[value.productModel];
 
     if (!allowedResolutions.includes(value.resolution)) {
       context.addIssue({
@@ -66,7 +93,6 @@ export const pricingQuoteRequestSchema = z
       });
     }
 
-    const maxInputs = value.productModel === "pixworks_4" ? 14 : 10;
     if (value.operation === "fusion" && value.inputCount > maxInputs) {
       context.addIssue({
         code: "custom",

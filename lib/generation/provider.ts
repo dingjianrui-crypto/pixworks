@@ -4,10 +4,32 @@ import type {
   AspectRatio,
   GenerationRequest,
 } from "@/lib/generation/contracts";
-import { getServerEnv } from "@/lib/env";
+import type { ServerEnv } from "@/lib/env";
 
 type ModelKey = GenerationRequest["productModel"];
 type Resolution = GenerationRequest["resolution"];
+
+const seedream1kSizes = {
+  "1:1": "1024x1024",
+  "4:3": "1152x864",
+  "3:4": "864x1152",
+  "3:2": "1248x832",
+  "2:3": "832x1248",
+  "9:16": "800x1424",
+  "16:9": "1424x800",
+  "21:9": "1568x672",
+};
+
+const seedream2kSizes = {
+  "1:1": "2048x2048",
+  "4:3": "2368x1776",
+  "3:4": "1776x2368",
+  "3:2": "2496x1664",
+  "2:3": "1664x2496",
+  "9:16": "1584x2816",
+  "16:9": "2816x1584",
+  "21:9": "3136x1344",
+};
 
 const providerSizes: Record<
   ModelKey,
@@ -46,26 +68,22 @@ const providerSizes: Record<
     },
   },
   pixworks_4_pro: {
-    "1k": {
-      "1:1": "1024x1024",
-      "4:3": "1152x864",
-      "3:4": "864x1152",
-      "3:2": "1248x832",
-      "2:3": "832x1248",
-      "9:16": "800x1424",
-      "16:9": "1424x800",
-      "21:9": "1568x672",
+    "1k": seedream1kSizes,
+    "2k": seedream2kSizes,
+  },
+  pixworks_4_5: {
+    "1k": seedream1kSizes,
+    "1.5k": {
+      "1:1": "1536x1536",
+      "4:3": "1792x1344",
+      "3:4": "1344x1792",
+      "3:2": "1872x1248",
+      "2:3": "1248x1872",
+      "9:16": "1152x2048",
+      "16:9": "2048x1152",
+      "21:9": "2352x1008",
     },
-    "2k": {
-      "1:1": "2048x2048",
-      "4:3": "2368x1776",
-      "3:4": "1776x2368",
-      "3:2": "2496x1664",
-      "2:3": "1664x2496",
-      "9:16": "1584x2816",
-      "16:9": "2816x1584",
-      "21:9": "3136x1344",
-    },
+    "2k": seedream2kSizes,
   },
 };
 
@@ -103,22 +121,35 @@ export function resolveProviderSize(
   return size;
 }
 
-export async function callBytePlus(
+type GenerationProviderConfig = {
+  modelId: string;
+  baseUrl: string;
+  apiKey: string;
+};
+
+export function getGenerationProviderConfig(
+  productModel: ModelKey,
+  env: ServerEnv,
+): GenerationProviderConfig | null {
+  const useVolcengine = productModel === "pixworks_4_5";
+  const baseUrl = useVolcengine
+    ? env.VOLCENGINE_ARK_BASE_URL
+    : env.BYTEPLUS_ARK_BASE_URL;
+  const apiKey = useVolcengine
+    ? env.VOLCENGINE_ARK_API_KEY
+    : env.BYTEPLUS_ARK_API_KEY;
+  const modelId = {
+    pixworks_4: env.BYTEPLUS_LITE_MODEL_ID,
+    pixworks_4_pro: env.BYTEPLUS_PRO_MODEL_ID,
+    pixworks_4_5: env.VOLCENGINE_SEEDREAM_55_MODEL_ID,
+  }[productModel];
+  return apiKey && modelId ? { baseUrl, apiKey, modelId } : null;
+}
+
+export async function generateImage(
   input: GenerationRequest,
+  { modelId, apiKey, baseUrl }: GenerationProviderConfig,
 ): Promise<{ url: string; providerRequestId: string | null }> {
-  const env = getServerEnv();
-  const modelId =
-    input.productModel === "pixworks_4"
-      ? env.BYTEPLUS_LITE_MODEL_ID
-      : env.BYTEPLUS_PRO_MODEL_ID;
-
-  if (!env.BYTEPLUS_ARK_API_KEY || !modelId) {
-    throw new GenerationProviderError(
-      "GENERATION_NOT_CONFIGURED",
-      "Image generation is not configured.",
-    );
-  }
-
   const payload: Record<string, unknown> = {
     model: modelId,
     prompt: input.prompt,
@@ -145,11 +176,11 @@ export async function callBytePlus(
   let response: Response;
   try {
     response = await fetch(
-      `${env.BYTEPLUS_ARK_BASE_URL.replace(/\/$/, "")}/images/generations`,
+      `${baseUrl.replace(/\/$/, "")}/images/generations`,
       {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${env.BYTEPLUS_ARK_API_KEY}`,
+          Authorization: `Bearer ${apiKey}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify(payload),

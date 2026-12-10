@@ -102,6 +102,9 @@ These variables are required when generation execution is enabled:
 | `BYTEPLUS_ARK_BASE_URL`  | Yes      | ModelArk regional API base URL. The default is `https://ark.ap-southeast.bytepluses.com/api/v3`. Change it only when using another supported region. |
 | `BYTEPLUS_LITE_MODEL_ID` | Yes      | Model or endpoint ID used for Seedream Lite generation operations.                                                                                   |
 | `BYTEPLUS_PRO_MODEL_ID`  | Yes      | Model or endpoint ID used for Seedream Pro generation/editing operations.                                                                            |
+| `VOLCENGINE_ARK_API_KEY` | For Pixworks AI 4.5 | Volcengine Ark key with access to Seedream 5.5. |
+| `VOLCENGINE_ARK_BASE_URL` | Optional | The default is `https://ark.cn-beijing.volces.com/api/v3`. |
+| `VOLCENGINE_SEEDREAM_55_MODEL_ID` | Optional | The default is `doubao-seedream-5-5-261028`. You can supply a dedicated Seedream 5.5 endpoint ID. |
 
 The model IDs determine provider routing, not customer credit prices. Provider
 cost baselines and Pixworks profit/discount rates belong in versioned database
@@ -111,6 +114,13 @@ Running `npm run db:migrate` installs the launch price book and its rules for
 every supported model, operation, and resolution. The generator requests a
 fresh server quote when any of those selections—or the reference-image
 count—changes.
+
+Pixworks AI 4.5 supports 1K, 1.5K, and 2K single-image generation with up
+to 10 reference images. Its initial provider baselines use the
+[Ark list price](https://ark.volcengine.com/region:cn-beijing/docs/model-pricing)
+at an assumed exchange rate of ¥7 per USD. This gives 19 credits per 1K or
+1.5K output, 33 per 2K output, and 8 per reference image before the active
+price book applies its profit and discount rates.
 
 Do not edit an active price book in place. To change a provider baseline,
 profit rate, or discount rate, create a new immutable book and complete rules,

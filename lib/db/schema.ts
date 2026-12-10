@@ -282,7 +282,7 @@ export const priceRules = pixworksSchema.table(
     index("price_rules_price_book_id_idx").on(table.priceBookId),
     check(
       "price_rules_product_model_valid",
-      sql`${table.productModel} in ('pixworks_4', 'pixworks_4_pro')`,
+      sql`${table.productModel} in ('pixworks_4', 'pixworks_4_pro', 'pixworks_4_5')`,
     ),
     check(
       "price_rules_operation_valid",
@@ -290,7 +290,7 @@ export const priceRules = pixworksSchema.table(
     ),
     check(
       "price_rules_resolution_valid",
-      sql`${table.resolution} in ('1k', '2k', '3k', '4k')`,
+      sql`${table.resolution} in ('1k', '1.5k', '2k', '3k', '4k')`,
     ),
     check(
       "price_rules_output_credits_nonnegative",
@@ -450,7 +450,7 @@ export const tasks = pixworksSchema.table(
     index("tasks_status_created_idx").on(table.status, table.createdAt),
     check(
       "tasks_product_model_valid",
-      sql`${table.productModel} in ('pixworks_4', 'pixworks_4_pro')`,
+      sql`${table.productModel} in ('pixworks_4', 'pixworks_4_pro', 'pixworks_4_5')`,
     ),
     check(
       "tasks_kind_valid",
@@ -458,7 +458,7 @@ export const tasks = pixworksSchema.table(
     ),
     check(
       "tasks_resolution_valid",
-      sql`${table.resolution} in ('1k', '2k', '3k', '4k')`,
+      sql`${table.resolution} in ('1k', '1.5k', '2k', '3k', '4k')`,
     ),
     check("tasks_input_count_nonnegative", sql`${table.inputCount} >= 0`),
     check(

@@ -14,34 +14,18 @@ import {
   type ImageLightboxData,
 } from "@/components/tasks/image-lightbox";
 import type { GenerationTaskResponse } from "@/lib/generation/contracts";
-import type { PricingQuoteResponse } from "@/lib/pricing/contracts";
+import {
+  productModelConfig,
+  productModels,
+  type PricingQuoteResponse,
+  type ProductModel,
+  type Resolution,
+} from "@/lib/pricing/contracts";
 
-type Model = "Pixworks AI 4.0" | "Pixworks AI 4.0 Pro";
-
-const modelDescriptions: Record<Model, string> = {
-  "Pixworks AI 4.0": "Balanced generator for everyday image creation.",
-  "Pixworks AI 4.0 Pro":
-    "Sharper detail for product, portrait, and campaign visuals.",
-};
-
-const modelConfiguration: Record<
-  Model,
-  {
-    id: "pixworks_4" | "pixworks_4_pro";
-    resolutions: readonly string[];
-    maxImages: number;
-  }
-> = {
-  "Pixworks AI 4.0": {
-    id: "pixworks_4",
-    resolutions: ["2K", "3K", "4K"],
-    maxImages: 14,
-  },
-  "Pixworks AI 4.0 Pro": {
-    id: "pixworks_4_pro",
-    resolutions: ["1K", "2K"],
-    maxImages: 10,
-  },
+const modelDescriptions: Record<ProductModel, string> = {
+  pixworks_4: "Balanced generator for everyday image creation.",
+  pixworks_4_pro: "Sharper detail for product, portrait, and campaign visuals.",
+  pixworks_4_5: "Consistent edits and detail across up to 10 reference images.",
 };
 
 const examples = [
@@ -313,11 +297,11 @@ export function PrototypeHome({
       ),
     },
   ];
-  const [model, setModel] = useState<Model>("Pixworks AI 4.0");
+  const [model, setModel] = useState<ProductModel>("pixworks_4");
   const [modelOpen, setModelOpen] = useState(false);
   const [prompt, setPrompt] = useState("");
   const [ratio, setRatio] = useState("Default");
-  const [resolution, setResolution] = useState("2K");
+  const [resolution, setResolution] = useState<Resolution>("2k");
   const [recentSlide, setRecentSlide] = useState(0);
   const [carouselPaused, setCarouselPaused] = useState(false);
   const [openFaqs, setOpenFaqs] = useState(() => new Set([0]));
@@ -353,9 +337,9 @@ export function PrototypeHome({
         ? 'Describe how you want to update the image, such as "Change her outfit to a black evening dress and replace the background with a luxury hotel."'
         : 'Describe how you want to reference these images: "Put the person from image 1 into the scene from image 2 while keeping their appearance consistent."';
   const quoteKey = [
-    modelConfiguration[model].id,
+    model,
     pricingOperation,
-    resolution.toLowerCase(),
+    resolution,
     uploads.length,
   ].join(":");
   const activeQuote = quoteResult?.key === quoteKey ? quoteResult.quote : null;
@@ -423,9 +407,9 @@ export function PrototypeHome({
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        productModel: modelConfiguration[model].id,
+        productModel: model,
         operation: pricingOperation,
-        resolution: resolution.toLowerCase(),
+        resolution,
         inputCount: uploads.length,
       }),
       signal: controller.signal,
@@ -461,17 +445,17 @@ export function PrototypeHome({
     return () => controller.abort();
   }, [model, pricingOperation, quoteKey, resolution, uploads.length]);
 
-  function selectModel(nextModel: Model) {
+  function selectModel(nextModel: ProductModel) {
     setModel(nextModel);
     setModelOpen(false);
-    const configuration = modelConfiguration[nextModel];
+    const configuration = productModelConfig[nextModel];
     if (!configuration.resolutions.includes(resolution)) {
       setResolution(configuration.resolutions[0]);
     }
     setUploads((current) => {
-      const retained = current.slice(0, configuration.maxImages);
+      const retained = current.slice(0, configuration.maxInputs);
       current
-        .slice(configuration.maxImages)
+        .slice(configuration.maxInputs)
         .forEach((upload) => URL.revokeObjectURL(upload.previewUrl));
       return retained;
     });
@@ -485,7 +469,7 @@ export function PrototypeHome({
         ["image/jpeg", "image/png", "image/webp"].includes(file.type) &&
         file.size <= 24 * 1024 * 1024,
     );
-    const maxImages = modelConfiguration[model].maxImages;
+    const maxImages = productModelConfig[model].maxInputs;
     const availableSlots = Math.max(0, maxImages - uploads.length);
 
     if (validFiles.length === 0) {
@@ -590,10 +574,10 @@ export function PrototypeHome({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          productModel: modelConfiguration[model].id,
+          productModel: model,
           prompt: prompt.trim(),
           aspectRatio: ratio === "Default" ? "default" : ratio,
-          resolution: resolution.toLowerCase(),
+          resolution,
           imageUrls,
           idempotencyKey: crypto.randomUUID(),
         }),
@@ -675,7 +659,9 @@ export function PrototypeHome({
                         type="button"
                       >
                         <span>
-                          <span className="model-title">{model}</span>
+                          <span className="model-title">
+                            {productModelConfig[model].label}
+                          </span>
                           <span className="model-desc">
                             {modelDescriptions[model]}
                           </span>
@@ -683,7 +669,7 @@ export function PrototypeHome({
                         <span className="chevron">⌄</span>
                       </button>
                       <div className="model-menu">
-                        {(Object.keys(modelDescriptions) as Model[]).map(
+                        {productModels.map(
                           (option) => (
                             <button
                               className={`model-option ${
@@ -693,7 +679,9 @@ export function PrototypeHome({
                               onClick={() => selectModel(option)}
                               type="button"
                             >
-                              <span className="model-title">{option}</span>
+                              <span className="model-title">
+                                {productModelConfig[option].label}
+                              </span>
                               <span className="model-desc">
                                 {modelDescriptions[option]}
                               </span>
@@ -703,7 +691,7 @@ export function PrototypeHome({
                       </div>
                     </div>
                     <div className="quick-grid" data-od-id="quick-model-select">
-                      {(Object.keys(modelDescriptions) as Model[]).map(
+                      {productModels.map(
                         (option) => (
                           <button
                             className={`quick-card ${
@@ -714,7 +702,7 @@ export function PrototypeHome({
                             type="button"
                           >
                             <span className="spark">✦</span>
-                            {option}
+                            {productModelConfig[option].label}
                           </button>
                         ),
                       )}
@@ -724,7 +712,7 @@ export function PrototypeHome({
                     <div className="upload-heading">
                       <div className="op-title">Reference Image (Optional)</div>
                       <span>
-                        {uploads.length}/{modelConfiguration[model].maxImages}
+                        {uploads.length}/{productModelConfig[model].maxInputs}
                       </span>
                     </div>
                     <input
@@ -779,7 +767,7 @@ export function PrototypeHome({
                           );
                         })}
                         {uploads.length <
-                          modelConfiguration[model].maxImages && (
+                          productModelConfig[model].maxInputs && (
                           <button
                             aria-label="Add more reference images"
                             className="add-upload"
@@ -851,7 +839,7 @@ export function PrototypeHome({
                       data-choice="resolution"
                       data-od-id="resolution-grid"
                     >
-                      {modelConfiguration[model].resolutions.map((option) => (
+                      {productModelConfig[model].resolutions.map((option) => (
                         <button
                           className={`ratio-option ${
                             resolution === option ? "active" : ""
@@ -860,7 +848,7 @@ export function PrototypeHome({
                           onClick={() => setResolution(option)}
                           type="button"
                         >
-                          {option}
+                          {option.toUpperCase()}
                         </button>
                       ))}
                     </div>
@@ -970,9 +958,7 @@ export function PrototypeHome({
                           <div className="history-card-body">
                             <h3>{task.prompt}</h3>
                             <p>
-                              {task.productModel === "pixworks_4"
-                                ? "Pixworks AI 4.0"
-                                : "Pixworks AI 4.0 Pro"}{" "}
+                              {productModelConfig[task.productModel].label}{" "}
                               ·{" "}
                               {task.status === "succeeded"
                                 ? "Complete"

@@ -11,14 +11,15 @@ import {
   type ImageLightboxData,
 } from "@/components/tasks/image-lightbox";
 import type { GenerationTaskResponse } from "@/lib/generation/contracts";
+import { productModelConfig, type ProductModel } from "@/lib/pricing/contracts";
 
-type TaskFilter = "all" | "Pixworks AI 4.0" | "Pixworks AI 4.0 Pro";
+type TaskFilter = "all" | ProductModel;
 
 type PrototypeTask = {
   id: string;
   title: string;
   prompt: string;
-  model: Exclude<TaskFilter, "all">;
+  model: ProductModel;
   status: "Complete" | "Processing" | "Failed";
   image: string | null;
   referenceImageUrls: string[];
@@ -30,8 +31,9 @@ const initialTasks: PrototypeTask[] = [];
 
 const filters: Array<{ value: TaskFilter; label: string }> = [
   { value: "all", label: "All" },
-  { value: "Pixworks AI 4.0", label: "Pixworks 4.0" },
-  { value: "Pixworks AI 4.0 Pro", label: "Pixworks Pro" },
+  { value: "pixworks_4", label: "Pixworks 4.0" },
+  { value: "pixworks_4_pro", label: "Pixworks Pro" },
+  { value: "pixworks_4_5", label: "Pixworks 4.5" },
 ];
 
 export function PrototypeTasks() {
@@ -77,10 +79,7 @@ export function PrototypeTasks() {
                   ? `${task.prompt.slice(0, 69)}…`
                   : task.prompt,
             prompt: task.prompt,
-            model:
-              task.productModel === "pixworks_4"
-                ? "Pixworks AI 4.0"
-                : "Pixworks AI 4.0 Pro",
+            model: task.productModel,
             status:
               task.status === "succeeded"
                 ? "Complete"
@@ -187,7 +186,7 @@ export function PrototypeTasks() {
                 <div className="history-card-body">
                   <h3>{task.title}</h3>
                   <p>
-                    {task.model} · {task.status}
+                    {productModelConfig[task.model].label} · {task.status}
                   </p>
                 </div>
                 {task.image && (

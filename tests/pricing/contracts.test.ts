@@ -14,16 +14,22 @@ describe("pricingQuoteRequestSchema", () => {
     ).toBe(true);
   });
 
-  it("accepts Pro multi-reference pricing inputs", () => {
-    expect(
-      pricingQuoteRequestSchema.safeParse({
-        productModel: "pixworks_4_pro",
-        operation: "fusion",
-        resolution: "2k",
-        inputCount: 10,
-      }).success,
-    ).toBe(true);
-  });
+  it.each([
+    ["pixworks_4_pro", "2k"],
+    ["pixworks_4_5", "1.5k"],
+  ] as const)(
+    "accepts multi-reference pricing for %s",
+    (productModel, resolution) => {
+      expect(
+        pricingQuoteRequestSchema.safeParse({
+          productModel,
+          operation: "fusion",
+          resolution,
+          inputCount: 10,
+        }).success,
+      ).toBe(true);
+    },
+  );
 
   it("rejects unsupported model and resolution combinations", () => {
     expect(

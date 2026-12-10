@@ -2,28 +2,20 @@ import { z } from "zod";
 
 import {
   pricingOperations,
+  productModelConfig,
   productModels,
   resolutions,
 } from "@/lib/pricing/contracts";
 
-export const requiredPriceRuleKeys = [
-  ...(["2k", "3k", "4k"] as const).flatMap((resolution) =>
-    (["text", "single_reference", "fusion"] as const).map((operation) => ({
-      productModel: "pixworks_4" as const,
-      operation,
-      resolution,
-    })),
+export const requiredPriceRuleKeys = productModels.flatMap((productModel) =>
+  productModelConfig[productModel].resolutions.flatMap((resolution) =>
+    pricingOperations
+      .filter(
+        (operation) => operation !== "editor" || productModel === "pixworks_4_pro",
+      )
+      .map((operation) => ({ productModel, operation, resolution })),
   ),
-  ...(["1k", "2k"] as const).flatMap((resolution) =>
-    (["text", "single_reference", "fusion", "editor"] as const).map(
-      (operation) => ({
-        productModel: "pixworks_4_pro" as const,
-        operation,
-        resolution,
-      }),
-    ),
-  ),
-] as const;
+);
 
 const rateSchema = z
   .string()

@@ -26,6 +26,10 @@ const serverEnvSchema = z.object({
     .string()
     .url()
     .default("https://ark.cn-beijing.volces.com/api/v3"),
+  VOLCENGINE_SEEDREAM_55_MODEL_ID: z
+    .string()
+    .min(1)
+    .default("doubao-seedream-5-5-261028"),
   VOLCENGINE_DECOMPOSITION_MODEL_ID: z
     .string()
     .min(1)

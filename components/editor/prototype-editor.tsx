@@ -38,7 +38,10 @@ import {
   adjustRelativeZoomByActualPercentage,
 } from "@/lib/editor/zoom";
 import type { GenerationTaskResponse } from "@/lib/generation/contracts";
-import type { PricingQuoteResponse } from "@/lib/pricing/contracts";
+import {
+  productModelConfig,
+  type PricingQuoteResponse,
+} from "@/lib/pricing/contracts";
 
 type EditorTool = "pan" | "brush" | "point" | "box";
 type Point = { x: number; y: number };
@@ -1230,9 +1233,7 @@ export function PrototypeEditor({
                     <div className="history-card-body">
                       <h3>{task.prompt}</h3>
                       <p>
-                        {task.productModel === "pixworks_4"
-                          ? "Pixworks AI 4.0"
-                          : "Pixworks AI 4.0 Pro"}{" "}
+                        {productModelConfig[task.productModel].label}{" "}
                         ·{" "}
                         {task.status === "succeeded"
                           ? "Complete"

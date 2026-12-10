@@ -8,6 +8,7 @@ import type {
   AdminPriceRule,
   PriceBookAdminResponse,
 } from "@/lib/pricing/admin-contracts";
+import { productModelConfig } from "@/lib/pricing/contracts";
 
 const DEFAULT_PAGE_SIZE = 20;
 
@@ -35,7 +36,7 @@ function nextVersion(books: AdminPriceBook[]) {
 }
 
 function modelLabel(model: AdminPriceRule["productModel"]) {
-  return model === "pixworks_4" ? "Pixworks AI 4.0" : "Pixworks AI 4.0 Pro";
+  return productModelConfig[model].label;
 }
 
 function operationLabel(operation: AdminPriceRule["operation"]) {

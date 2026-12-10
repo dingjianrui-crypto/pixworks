@@ -1,9 +1,12 @@
 import { z } from "zod";
 
 import {
+  productModelConfig,
   productModels,
   resolutions,
   type PricingOperation,
+  type ProductModel,
+  type Resolution,
 } from "@/lib/pricing/contracts";
 
 export const aspectRatios = [
@@ -32,8 +35,8 @@ export const generationRequestSchema = z
   })
   .strict()
   .superRefine((value, context) => {
-    const allowedResolutions: readonly string[] =
-      value.productModel === "pixworks_4" ? ["2k", "3k", "4k"] : ["1k", "2k"];
+    const { resolutions: allowedResolutions, maxInputs } =
+      productModelConfig[value.productModel];
 
     if (!allowedResolutions.includes(value.resolution)) {
       context.addIssue({
@@ -43,7 +46,6 @@ export const generationRequestSchema = z
       });
     }
 
-    const maxInputs = value.productModel === "pixworks_4" ? 14 : 10;
     if (value.imageUrls.length > maxInputs) {
       context.addIssue({
         code: "custom",
@@ -71,10 +73,10 @@ export type GenerationTaskResponse = {
   id: string;
   status: "processing" | "succeeded" | "failed";
   taskKind: "generation" | "editor" | "decomposition";
-  productModel: "pixworks_4" | "pixworks_4_pro";
+  productModel: ProductModel;
   prompt: string;
   aspectRatio: AspectRatio;
-  resolution: "1k" | "2k" | "3k" | "4k";
+  resolution: Resolution;
   inputCount: number;
   referenceImageUrls: string[];
   finalChargeCredits: string;

@@ -18,8 +18,9 @@ import {
   operationForInputCount,
 } from "@/lib/generation/contracts";
 import {
-  callBytePlus,
+  generateImage,
   GenerationProviderError,
+  getGenerationProviderConfig,
 } from "@/lib/generation/provider";
 import { persistGeneratedImage } from "@/lib/generation/storage";
 import { getPricingQuote } from "@/lib/pricing/quote";
@@ -245,12 +246,9 @@ export async function POST(request: Request) {
       inputCount: input.imageUrls.length,
     });
     const charge = BigInt(quote.finalChargeCredits);
-    const vendorModelId =
-      input.productModel === "pixworks_4"
-        ? env.BYTEPLUS_LITE_MODEL_ID
-        : env.BYTEPLUS_PRO_MODEL_ID;
+    const provider = getGenerationProviderConfig(input.productModel, env);
 
-    if (!vendorModelId) {
+    if (!provider) {
       throw new TaskSubmissionError(
         503,
         "GENERATION_NOT_CONFIGURED",
@@ -317,7 +315,7 @@ export async function POST(request: Request) {
           userId,
           taskKind: input.operation === "editor" ? "editor" : "generation",
           productModel: input.productModel,
-          vendorModelId,
+          vendorModelId: provider.modelId,
           prompt: input.prompt,
           aspectRatio: input.aspectRatio,
           resolution: input.resolution,
@@ -363,7 +361,7 @@ export async function POST(request: Request) {
     let retainReferenceImages = false;
     try {
       const generationDeadlineAt = Date.now() + GENERATION_EXECUTION_BUDGET_MS;
-      const providerResult = await callBytePlus(input);
+      const providerResult = await generateImage(input, provider);
       await db
         .update(tasks)
         .set({ providerRequestId: providerResult.providerRequestId })

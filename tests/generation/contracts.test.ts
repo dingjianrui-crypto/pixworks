@@ -15,6 +15,7 @@ describe("generationRequestSchema", () => {
   it.each([
     ["pixworks_4", "4k"],
     ["pixworks_4_pro", "1k"],
+    ["pixworks_4_5", "1.5k"],
   ] as const)(
     "accepts text-only generation for %s",
     (productModel, resolution) => {
@@ -32,6 +33,7 @@ describe("generationRequestSchema", () => {
   it.each([
     ["pixworks_4", "3k", 14],
     ["pixworks_4_pro", "2k", 10],
+    ["pixworks_4_5", "1.5k", 10],
   ] as const)(
     "accepts the maximum multi-image input for %s",
     (productModel, resolution, inputCount) => {
@@ -49,30 +51,36 @@ describe("generationRequestSchema", () => {
     },
   );
 
-  it("rejects more than ten references for Pro", () => {
-    expect(
-      generationRequestSchema.safeParse({
-        ...baseRequest,
-        productModel: "pixworks_4_pro",
-        resolution: "2k",
-        imageUrls: Array.from(
-          { length: 11 },
-          (_, index) => `https://blob.example/input-${index}.png`,
-        ),
-      }).success,
-    ).toBe(false);
-  });
+  it.each(["pixworks_4_pro", "pixworks_4_5"] as const)(
+    "rejects more than ten references for %s",
+    (productModel) => {
+      expect(
+        generationRequestSchema.safeParse({
+          ...baseRequest,
+          productModel,
+          resolution: "2k",
+          imageUrls: Array.from(
+            { length: 11 },
+            (_, index) => `https://blob.example/input-${index}.png`,
+          ),
+        }).success,
+      ).toBe(false);
+    },
+  );
 
-  it("rejects a model-resolution mismatch", () => {
-    expect(
-      generationRequestSchema.safeParse({
-        ...baseRequest,
-        productModel: "pixworks_4_pro",
-        resolution: "4k",
-        imageUrls: [],
-      }).success,
-    ).toBe(false);
-  });
+  it.each(["pixworks_4_pro", "pixworks_4_5"] as const)(
+    "rejects unsupported 4K preset for %s",
+    (productModel) => {
+      expect(
+        generationRequestSchema.safeParse({
+          ...baseRequest,
+          productModel,
+          resolution: "4k",
+          imageUrls: [],
+        }).success,
+      ).toBe(false);
+    },
+  );
 
   it("accepts one composited image for editor generation", () => {
     expect(
@@ -88,6 +96,7 @@ describe("generationRequestSchema", () => {
 
   it.each([
     ["pixworks_4", ["https://blob.example/editor-composite.webp"]],
+    ["pixworks_4_5", ["https://blob.example/editor-composite.webp"]],
     ["pixworks_4_pro", []],
   ] as const)(
     "rejects an invalid editor model or input count",
