@@ -164,8 +164,9 @@ export async function callVolcengineDecomposition(
   const maxImages = isSeedream55
     ? (input.maxImages ?? decompositionImageLimits.default)
     : 17;
+  const model = getDecompositionVendorModelId(input.productModel);
   const payload: Record<string, unknown> = {
-    model: getDecompositionVendorModelId(input.productModel),
+    model,
     image: input.imageUrl,
     size: "auto",
     output_format: "png",
@@ -211,12 +212,24 @@ export async function callVolcengineDecomposition(
   } | null;
 
   if (!response.ok || body?.error) {
-    const providerCode = body?.error?.code?.toLowerCase() ?? "";
+    const code = body?.error?.code;
+    const providerCode =
+      typeof code === "string" && /^[\w.-]{1,128}$/.test(code) ? code : null;
+    console.warn("Volcengine rejected a decomposition request", {
+      status: response.status,
+      providerCode,
+      providerRequestId,
+      model,
+      maxImages,
+      textRecognition: input.textRecognition ?? false,
+    });
+
+    const normalizedCode = providerCode?.toLowerCase() ?? "";
     const rejected =
       response.status === 400 &&
-      (providerCode.includes("moderation") ||
-        providerCode.includes("sensitive") ||
-        providerCode.includes("content"));
+      (normalizedCode.includes("moderation") ||
+        normalizedCode.includes("sensitive") ||
+        normalizedCode.includes("content"));
     throw new GenerationProviderError(
       rejected ? "CONTENT_REJECTED" : "PROVIDER_UNAVAILABLE",
       rejected
