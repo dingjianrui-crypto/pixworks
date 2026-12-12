@@ -19,7 +19,10 @@ const requestInput = {
   prompt: "",
   idempotencyKey: "6d6e896d-7a0a-4cce-bbfc-e197379172c4",
 };
-const input = decompositionRequestSchema.parse(requestInput);
+const input = decompositionRequestSchema.parse({
+  ...requestInput,
+  productModel: "pixworks_4_pro",
+});
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
@@ -141,6 +144,7 @@ describe("callVolcengineDecomposition", () => {
     expect(
       decompositionRequestSchema.safeParse({
         ...requestInput,
+        productModel: "pixworks_4_pro",
         textRecognition: true,
       }).success,
     ).toBe(false);

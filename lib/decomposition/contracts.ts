@@ -2,7 +2,7 @@ import { z } from "zod";
 
 export const decompositionModels = ["pixworks_4_pro", "pixworks_4_5"] as const;
 export type DecompositionModel = (typeof decompositionModels)[number];
-export const defaultDecompositionModel = "pixworks_4_pro";
+export const defaultDecompositionModel = "pixworks_4_5";
 export const decompositionImageLimits = { min: 2, max: 100, default: 30 };
 
 export const decompositionPricingQuote = {
