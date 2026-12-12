@@ -154,13 +154,14 @@ async function validateInputImage(userId: string, imageUrl: string) {
     );
   }
 
+  let source: Buffer;
   let imageMetadata;
   try {
     const response = await fetch(imageUrl, {
       signal: AbortSignal.timeout(30_000),
     });
     if (!response.ok) throw new Error("download failed");
-    const source = Buffer.from(await response.arrayBuffer());
+    source = Buffer.from(await response.arrayBuffer());
     if (
       source.length === 0 ||
       source.length > env.MAX_DECOMPOSITION_UPLOAD_BYTES
@@ -181,6 +182,14 @@ async function validateInputImage(userId: string, imageUrl: string) {
 
   const width = imageMetadata.width;
   const height = imageMetadata.height;
+  const format = imageMetadata.format;
+  if (format !== "png" && format !== "jpeg") {
+    throw new DecompositionSubmissionError(
+      400,
+      "INVALID_INPUT_IMAGE",
+      "Use a JPG or PNG image.",
+    );
+  }
   if (!width || !height) {
     throw new DecompositionSubmissionError(
       400,
@@ -202,6 +211,8 @@ async function validateInputImage(userId: string, imageUrl: string) {
       "The image must contain 262,144–36,000,000 pixels with an aspect ratio between 1:16 and 16:1.",
     );
   }
+
+  return `data:image/${format};base64,${source.toString("base64")}`;
 }
 
 async function refundFailedTask(task: Task, failureCode: string) {
@@ -279,7 +290,7 @@ export async function POST(request: Request) {
   const env = getServerEnv();
 
   try {
-    await validateInputImage(userId, input.imageUrl);
+    const providerImage = await validateInputImage(userId, input.imageUrl);
     const quote = await getPricingQuote(decompositionPricingQuote);
     const charge = BigInt(quote.finalChargeCredits);
 
@@ -398,7 +409,10 @@ export async function POST(request: Request) {
     let retainInput = false;
     try {
       const deadlineAt = Date.now() + EXECUTION_BUDGET_MS;
-      const providerResult = await callVolcengineDecomposition(input);
+      const providerResult = await callVolcengineDecomposition(
+        input,
+        providerImage,
+      );
       await db
         .update(tasks)
         .set({ providerRequestId: providerResult.providerRequestId })

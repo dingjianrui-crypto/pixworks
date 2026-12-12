@@ -151,6 +151,7 @@ export function getDecompositionVendorModelId(model: DecompositionModel) {
 
 export async function callVolcengineDecomposition(
   input: DecompositionRequest,
+  image: string,
 ): Promise<{ layers: ProviderLayer[]; providerRequestId: string | null }> {
   const env = getServerEnv();
   if (!env.VOLCENGINE_ARK_API_KEY) {
@@ -167,7 +168,7 @@ export async function callVolcengineDecomposition(
   const model = getDecompositionVendorModelId(input.productModel);
   const payload: Record<string, unknown> = {
     model,
-    image: input.imageUrl,
+    image,
     size: "auto",
     output_format: "png",
     response_format: "url",
@@ -215,14 +216,17 @@ export async function callVolcengineDecomposition(
     const code = body?.error?.code;
     const providerCode =
       typeof code === "string" && /^[\w.-]{1,128}$/.test(code) ? code : null;
-    console.warn("Volcengine rejected a decomposition request", {
+    const details = {
       status: response.status,
       providerCode,
       providerRequestId,
       model,
       maxImages,
       textRecognition: input.textRecognition ?? false,
-    });
+    };
+    console.warn(
+      `Volcengine rejected a decomposition request ${JSON.stringify(details)}`,
+    );
 
     const normalizedCode = providerCode?.toLowerCase() ?? "";
     const rejected =

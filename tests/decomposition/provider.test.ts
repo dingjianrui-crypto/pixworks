@@ -23,6 +23,7 @@ const input = decompositionRequestSchema.parse({
   ...requestInput,
   productModel: "pixworks_4_pro",
 });
+const providerImage = "data:image/png;base64,c2FtcGxl";
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
@@ -59,7 +60,7 @@ describe("callVolcengineDecomposition", () => {
       ),
     );
 
-    const result = await callVolcengineDecomposition(input);
+    const result = await callVolcengineDecomposition(input, providerImage);
     expect(result).toMatchObject({
       providerRequestId: "request-1",
       layers: [
@@ -77,7 +78,7 @@ describe("callVolcengineDecomposition", () => {
     const payload = JSON.parse(String((request[1] as RequestInit).body));
     expect(payload).toMatchObject({
       model: "seedream-test-model",
-      image: input.imageUrl,
+      image: providerImage,
       size: "auto",
       output_format: "png",
       layer_decomposition: true,
@@ -115,10 +116,12 @@ describe("callVolcengineDecomposition", () => {
         maxImages: 100,
         textRecognition: true,
       }),
+      providerImage,
     );
 
     expect(JSON.parse(fetchImage.mock.calls[0][1].body)).toMatchObject({
       model: "seedream-55-test-model",
+      image: providerImage,
       layer_decomposition: true,
       layer_decomposition_options: { max_images: 100, text_recognition: true },
     });
@@ -174,7 +177,9 @@ describe("callVolcengineDecomposition", () => {
       ),
     );
 
-    await expect(callVolcengineDecomposition(input)).rejects.toMatchObject({
+    await expect(
+      callVolcengineDecomposition(input, providerImage),
+    ).rejects.toMatchObject({
       code: "INVALID_PROVIDER_OUTPUT",
     });
   });
