@@ -1,8 +1,10 @@
 import "server-only";
 
-import type {
-  DecompositionBoundingBox,
-  DecompositionRequest,
+import {
+  decompositionImageLimits,
+  type DecompositionBoundingBox,
+  type DecompositionModel,
+  type DecompositionRequest,
 } from "@/lib/decomposition/contracts";
 import { getServerEnv } from "@/lib/env";
 import { GenerationProviderError } from "@/lib/generation/provider";
@@ -16,6 +18,7 @@ type ProviderLayer = {
   boundingBox: DecompositionBoundingBox | null;
   name: string | null;
   description: string | null;
+  recognizedText?: string;
 };
 
 function parseSize(value: unknown) {
@@ -38,8 +41,11 @@ function parseCoordinates(value: unknown) {
   return value as [number, number, number, number];
 }
 
-function parseProviderLayers(value: unknown): ProviderLayer[] {
-  if (!Array.isArray(value) || value.length === 0 || value.length > 17) {
+function parseProviderLayers(
+  value: unknown,
+  maxImages: number,
+): ProviderLayer[] {
+  if (!Array.isArray(value) || value.length === 0 || value.length > maxImages) {
     throw new GenerationProviderError(
       "INVALID_PROVIDER_OUTPUT",
       "The image provider returned an invalid layer manifest.",
@@ -107,6 +113,13 @@ function parseProviderLayers(value: unknown): ProviderLayer[] {
       );
     }
 
+    const recognition = record.text_recognition as
+      { text?: unknown } | undefined;
+    const recognizedText =
+      typeof recognition?.text === "string" && recognition.text.trim()
+        ? recognition.text
+        : undefined;
+
     return {
       url: record.url,
       ...size,
@@ -115,6 +128,7 @@ function parseProviderLayers(value: unknown): ProviderLayer[] {
       boundingBox: { absolute, normalized },
       name: record.name,
       description: record.description,
+      recognizedText,
     };
   });
 
@@ -128,6 +142,13 @@ function parseProviderLayers(value: unknown): ProviderLayer[] {
   return layers;
 }
 
+export function getDecompositionVendorModelId(model: DecompositionModel) {
+  const env = getServerEnv();
+  return model === "pixworks_4_5"
+    ? env.VOLCENGINE_SEEDREAM_55_MODEL_ID
+    : env.VOLCENGINE_DECOMPOSITION_MODEL_ID;
+}
+
 export async function callVolcengineDecomposition(
   input: DecompositionRequest,
 ): Promise<{ layers: ProviderLayer[]; providerRequestId: string | null }> {
@@ -139,8 +160,12 @@ export async function callVolcengineDecomposition(
     );
   }
 
+  const isSeedream55 = input.productModel === "pixworks_4_5";
+  const maxImages = isSeedream55
+    ? (input.maxImages ?? decompositionImageLimits.default)
+    : 17;
   const payload: Record<string, unknown> = {
-    model: env.VOLCENGINE_DECOMPOSITION_MODEL_ID,
+    model: getDecompositionVendorModelId(input.productModel),
     image: input.imageUrl,
     size: "auto",
     output_format: "png",
@@ -149,6 +174,12 @@ export async function callVolcengineDecomposition(
     layer_decomposition: true,
     optimize_prompt_options: { mode: "standard" },
   };
+  if (isSeedream55) {
+    payload.layer_decomposition_options = {
+      max_images: maxImages,
+      text_recognition: input.textRecognition ?? false,
+    };
+  }
   if (input.prompt) payload.prompt = input.prompt;
 
   let response: Response;
@@ -195,7 +226,7 @@ export async function callVolcengineDecomposition(
   }
 
   return {
-    layers: parseProviderLayers(body?.data),
+    layers: parseProviderLayers(body?.data, maxImages),
     providerRequestId,
   };
 }

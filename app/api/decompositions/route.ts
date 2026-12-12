@@ -5,13 +5,17 @@ import sharp from "sharp";
 
 import { auth } from "@/lib/auth/config";
 import { ensureUserProvisioned } from "@/lib/credits/provision-user";
-import type {
-  DecompositionStoredLayer,
-  DecompositionStoredManifest,
-  DecompositionTaskResponse,
+import {
+  decompositionPricingQuote,
+  decompositionRequestSchema,
+  type DecompositionStoredLayer,
+  type DecompositionStoredManifest,
+  type DecompositionTaskResponse,
 } from "@/lib/decomposition/contracts";
-import { decompositionRequestSchema } from "@/lib/decomposition/contracts";
-import { callVolcengineDecomposition } from "@/lib/decomposition/provider";
+import {
+  callVolcengineDecomposition,
+  getDecompositionVendorModelId,
+} from "@/lib/decomposition/provider";
 import { db } from "@/lib/db";
 import {
   creditAccounts,
@@ -75,6 +79,7 @@ function serializeDecomposition(task: Task): DecompositionTaskResponse {
             boundingBox: layer.boundingBox,
             name: layer.name,
             description: layer.description,
+            recognizedText: layer.recognizedText,
             imageUrl: `/api/decompositions/${task.id}/images/${layer.zIndex}`,
           }))
         : [],
@@ -265,7 +270,8 @@ export async function POST(request: Request) {
     return errorResponse(
       400,
       "INVALID_DECOMPOSITION_REQUEST",
-      parsed.error.issues[0]?.message ?? "The decomposition request is invalid.",
+      parsed.error.issues[0]?.message ??
+        "The decomposition request is invalid.",
     );
   }
 
@@ -274,12 +280,7 @@ export async function POST(request: Request) {
 
   try {
     await validateInputImage(userId, input.imageUrl);
-    const quote = await getPricingQuote({
-      productModel: "pixworks_4_pro",
-      operation: "editor",
-      resolution: "1k",
-      inputCount: 1,
-    });
+    const quote = await getPricingQuote(decompositionPricingQuote);
     const charge = BigInt(quote.finalChargeCredits);
 
     const admitted = await db.transaction(async (tx) => {
@@ -340,8 +341,8 @@ export async function POST(request: Request) {
         .values({
           userId,
           taskKind: "decomposition",
-          productModel: "pixworks_4_pro",
-          vendorModelId: env.VOLCENGINE_DECOMPOSITION_MODEL_ID,
+          productModel: input.productModel,
+          vendorModelId: getDecompositionVendorModelId(input.productModel),
           prompt: input.prompt,
           aspectRatio: "default",
           resolution: "1k",
@@ -431,6 +432,7 @@ export async function POST(request: Request) {
             boundingBox: layer.boundingBox,
             name: layer.name,
             description: layer.description,
+            recognizedText: layer.recognizedText,
           };
         });
       const manifest: DecompositionStoredManifest = {

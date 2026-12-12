@@ -6,6 +6,60 @@
 .decomposer-shell {
   max-width: 1280px;
 }
+.decomposer-shell .canvas-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.decomposer-shell .canvas-actions {
+  justify-content: flex-start;
+}
+.decomposer-settings {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.decomposer-settings label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: rgb(75 85 99);
+  font-size: 13px;
+  font-weight: 700;
+}
+.decomposer-settings select,
+.decomposer-settings input[type="number"],
+.layer-recognized-text textarea {
+  padding: 5px 8px;
+  border: 1px solid rgb(224 224 224);
+  border-radius: 7px;
+  color: rgb(17 24 39);
+  background: rgb(255 255 255);
+  font: inherit;
+}
+.decomposer-settings input[type="number"] {
+  width: 66px;
+}
+.decomposer-settings input[aria-invalid="true"] {
+  border-color: rgb(185 28 28);
+}
+.decomposer-settings input[type="checkbox"] {
+  accent-color: var(--accent);
+}
+.layer-recognized-text {
+  display: grid;
+  gap: 5px;
+  margin-bottom: 12px;
+  color: rgb(75 85 99);
+  font-size: 12px;
+  font-weight: 700;
+}
+.layer-recognized-text textarea {
+  width: 100%;
+  resize: vertical;
+  font-weight: 400;
+}
 .decomposer-workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 300px;

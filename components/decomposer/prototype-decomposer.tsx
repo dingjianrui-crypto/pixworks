@@ -20,9 +20,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Group, Image as KonvaImage, Layer, Rect, Stage } from "react-konva";
 import type Konva from "konva";
 
-import type {
-  DecompositionLayerResponse,
-  DecompositionTaskResponse,
+import {
+  decompositionImageLimits,
+  decompositionPricingQuote,
+  defaultDecompositionModel,
+  type DecompositionLayerResponse,
+  type DecompositionModel,
+  type DecompositionTaskResponse,
 } from "@/lib/decomposition/contracts";
 import type { PricingQuoteResponse } from "@/lib/pricing/contracts";
 
@@ -201,6 +205,13 @@ export function PrototypeDecomposer({
   const [sourceUrl, setSourceUrl] = useState<string | null>(null);
   const [sourceSize, setSourceSize] = useState<Size | null>(null);
   const [prompt, setPrompt] = useState("");
+  const [model, setModel] = useState<DecompositionModel>(
+    defaultDecompositionModel,
+  );
+  const [maxImages, setMaxImages] = useState(
+    String(decompositionImageLimits.default),
+  );
+  const [textRecognition, setTextRecognition] = useState(false);
   const [canvasView, setCanvasView] = useState<"source" | "layers">("layers");
   const [layers, setLayers] = useState<CanvasLayer[]>([]);
   const [selectedZIndex, setSelectedZIndex] = useState<number | null>(null);
@@ -222,6 +233,16 @@ export function PrototypeDecomposer({
   const boardRef = useRef<HTMLDivElement>(null);
   const stageGroupRef = useRef<Konva.Group>(null);
 
+  const isSeedream55 = model === "pixworks_4_5";
+  const imageLimit = Number(maxImages);
+  const invalidImageLimit =
+    isSeedream55 &&
+    (!Number.isInteger(imageLimit) ||
+      imageLimit < decompositionImageLimits.min ||
+      imageLimit > decompositionImageLimits.max);
+  const recognizedText = layers.find(
+    (layer) => layer.zIndex === selectedZIndex,
+  )?.recognizedText;
   const panelLayers = useMemo(
     () => [...layers].sort((left, right) => right.order - left.order),
     [layers],
@@ -258,12 +279,7 @@ export function PrototypeDecomposer({
     void fetch("/api/pricing/quote", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        productModel: "pixworks_4_pro",
-        operation: "editor",
-        resolution: "1k",
-        inputCount: 1,
-      }),
+      body: JSON.stringify(decompositionPricingQuote),
       signal: controller.signal,
     })
       .then(async (response) => {
@@ -466,7 +482,7 @@ export function PrototypeDecomposer({
   }
 
   async function submitDecomposition() {
-    if (!sourceFile || submitting || !quote) return;
+    if (!sourceFile || submitting || !quote || invalidImageLimit) return;
     if (!signedIn || !userId) {
       void signIn("google", { callbackUrl: "/decomposer" });
       return;
@@ -499,6 +515,8 @@ export function PrototypeDecomposer({
           imageUrl: uploaded.url,
           prompt: prompt.trim(),
           idempotencyKey: crypto.randomUUID(),
+          productModel: model,
+          ...(isSeedream55 && { maxImages: imageLimit, textRecognition }),
         }),
       });
       const body = (await response.json()) as
@@ -566,6 +584,49 @@ export function PrototypeDecomposer({
         <div className="canvas-topbar">
           <div className="canvas-title">Composition Canvas</div>
           <div className="canvas-actions">
+            <div className="decomposer-settings">
+              <label>
+                Model
+                <select
+                  disabled={submitting}
+                  onChange={(event) =>
+                    setModel(event.target.value as DecompositionModel)
+                  }
+                  value={model}
+                >
+                  <option value="pixworks_4_pro">Seedream 5.0 Pro</option>
+                  <option value="pixworks_4_5">Seedream 5.5</option>
+                </select>
+              </label>
+              {isSeedream55 && (
+                <>
+                  <label title="Includes the base image and all layers">
+                    Max images
+                    <input
+                      aria-invalid={invalidImageLimit}
+                      disabled={submitting}
+                      max={decompositionImageLimits.max}
+                      min={decompositionImageLimits.min}
+                      onChange={(event) => setMaxImages(event.target.value)}
+                      step={1}
+                      type="number"
+                      value={maxImages}
+                    />
+                  </label>
+                  <label>
+                    <input
+                      checked={textRecognition}
+                      disabled={submitting}
+                      onChange={(event) =>
+                        setTextRecognition(event.target.checked)
+                      }
+                      type="checkbox"
+                    />
+                    Text recognition
+                  </label>
+                </>
+              )}
+            </div>
             <div
               aria-label="Canvas view"
               className="result-segmented"
@@ -761,6 +822,12 @@ export function PrototypeDecomposer({
               </div>
               <span className="layer-count">{layers.length} layers</span>
             </div>
+            {recognizedText && (
+              <label className="layer-recognized-text">
+                Recognized text
+                <textarea readOnly rows={3} value={recognizedText} />
+              </label>
+            )}
             {panelLayers.length > 0 ? (
               <div className="layer-list">
                 {panelLayers.map((layer) => (
@@ -778,7 +845,11 @@ export function PrototypeDecomposer({
                     </span>
                     <span className="layer-copy">
                       <strong>{layer.name ?? "Background"}</strong>
-                      <span>{layer.description ?? "Base layer"}</span>
+                      <span>
+                        {layer.recognizedText ??
+                          layer.description ??
+                          "Base layer"}
+                      </span>
                     </span>
                     <button
                       aria-label={`${layer.visible ? "Hide" : "Show"} ${layer.name ?? "Background"} layer`}
@@ -857,7 +928,9 @@ export function PrototypeDecomposer({
               </span>
               <button
                 className="generate-button decompose-button"
-                disabled={!sourceFile || !quote || submitting}
+                disabled={
+                  !sourceFile || !quote || submitting || invalidImageLimit
+                }
                 onClick={() => void submitDecomposition()}
                 type="button"
               >
