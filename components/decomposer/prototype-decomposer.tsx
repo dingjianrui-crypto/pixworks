@@ -28,18 +28,20 @@ import {
   type DecompositionModel,
   type DecompositionTaskResponse,
 } from "@/lib/decomposition/contracts";
+import {
+  getResizeEdge,
+  resizeLayer,
+  type LayerBounds,
+} from "@/lib/decomposition/resize";
 import type { PricingQuoteResponse } from "@/lib/pricing/contracts";
 
 type Size = { width: number; height: number };
 type Point = { x: number; y: number };
-type CanvasLayer = DecompositionLayerResponse & {
-  visible: boolean;
-  order: number;
-  x: number;
-  y: number;
-  canvasWidth: number;
-  canvasHeight: number;
-};
+type CanvasLayer = DecompositionLayerResponse &
+  LayerBounds & {
+    visible: boolean;
+    order: number;
+  };
 
 const MAX_UPLOAD_BYTES = 30 * 1024 * 1024;
 const MIN_IMAGE_PIXELS = 512 * 512;
@@ -146,6 +148,119 @@ function DecomposedCanvasImage({
   );
 }
 
+function LayerResizeArea({
+  layer,
+  canvasScale,
+  onPreview,
+  onCommit,
+}: {
+  layer: CanvasLayer;
+  canvasScale: number;
+  onPreview: (bounds: LayerBounds | null) => void;
+  onCommit: (bounds: LayerBounds) => void;
+}) {
+  const borderRef = useRef<Konva.Rect>(null);
+  const cursorCanvas = useRef<HTMLCanvasElement | null>(null);
+  const start = useRef<{
+    pointer: Point;
+    edge: ReturnType<typeof getResizeEdge>;
+  } | null>(null);
+
+  useEffect(
+    () => () => {
+      if (cursorCanvas.current) cursorCanvas.current.style.cursor = "";
+    },
+    [],
+  );
+
+  function startResize(event: Konva.KonvaEventObject<MouseEvent | TouchEvent>) {
+    event.cancelBubble = true;
+    const pointer = event.currentTarget
+      .getParent()
+      ?.getRelativePointerPosition();
+    start.current = pointer
+      ? { pointer, edge: getResizeEdge(layer, pointer) }
+      : null;
+  }
+
+  function resizeAtPointer() {
+    const initial = start.current;
+    const pointer = borderRef.current
+      ?.getParent()
+      ?.getRelativePointerPosition();
+    if (!initial || !pointer) return null;
+    return resizeLayer(
+      layer,
+      initial.edge,
+      {
+        x: pointer.x - initial.pointer.x,
+        y: pointer.y - initial.pointer.y,
+      },
+      16 / canvasScale,
+    );
+  }
+
+  function updateCursor(event: Konva.KonvaEventObject<MouseEvent>) {
+    const pointer = event.currentTarget
+      .getParent()
+      ?.getRelativePointerPosition();
+    const canvas = event.currentTarget.getLayer()?.getNativeCanvasElement();
+    if (!pointer || !canvas) return;
+    const edge = getResizeEdge(layer, pointer);
+    canvas.style.cursor =
+      edge === "left" || edge === "right" ? "ew-resize" : "ns-resize";
+    cursorCanvas.current = canvas;
+  }
+
+  // The visible outline moves with the image. This hit area sits above every layer.
+  return (
+    <Rect
+      draggable
+      dragBoundFunc={(position) =>
+        borderRef.current?.getAbsolutePosition() ?? position
+      }
+      height={layer.canvasHeight}
+      hitStrokeWidth={12 / canvasScale}
+      onDragStart={(event) => {
+        event.cancelBubble = true;
+      }}
+      onDragMove={(event) => {
+        event.cancelBubble = true;
+        onPreview(resizeAtPointer());
+      }}
+      onDragEnd={(event) => {
+        event.cancelBubble = true;
+        const bounds = resizeAtPointer();
+        start.current = null;
+        onPreview(null);
+        if (cursorCanvas.current) cursorCanvas.current.style.cursor = "";
+        if (
+          event.evt.type !== "touchcancel" &&
+          bounds &&
+          (bounds.canvasWidth !== layer.canvasWidth ||
+            bounds.canvasHeight !== layer.canvasHeight)
+        ) {
+          onCommit(bounds);
+        }
+      }}
+      onMouseDown={startResize}
+      onMouseEnter={updateCursor}
+      onMouseMove={updateCursor}
+      onMouseLeave={() => {
+        if (!borderRef.current?.isDragging() && cursorCanvas.current) {
+          cursorCanvas.current.style.cursor = "";
+        }
+      }}
+      onTouchStart={startResize}
+      ref={borderRef}
+      stroke="transparent"
+      width={layer.canvasWidth}
+      x={layer.x}
+      y={layer.y}
+    />
+  );
+}
+
 function readImageSize(file: File) {
   return new Promise<Size>((resolve, reject) => {
     const url = URL.createObjectURL(file);
@@ -215,6 +330,9 @@ export function PrototypeDecomposer({
   const [canvasView, setCanvasView] = useState<"source" | "layers">("layers");
   const [layers, setLayers] = useState<CanvasLayer[]>([]);
   const [selectedZIndex, setSelectedZIndex] = useState<number | null>(null);
+  const [resizePreview, setResizePreview] = useState<
+    (LayerBounds & { zIndex: number }) | null
+  >(null);
   const [undoStack, setUndoStack] = useState<CanvasLayer[][]>([]);
   const [redoStack, setRedoStack] = useState<CanvasLayer[][]>([]);
   const [zoom, setZoom] = useState(1);
@@ -240,9 +358,8 @@ export function PrototypeDecomposer({
     (!Number.isInteger(imageLimit) ||
       imageLimit < decompositionImageLimits.min ||
       imageLimit > decompositionImageLimits.max);
-  const recognizedText = layers.find(
-    (layer) => layer.zIndex === selectedZIndex,
-  )?.recognizedText;
+  const selectedLayer = layers.find((layer) => layer.zIndex === selectedZIndex);
+  const recognizedText = selectedLayer?.recognizedText;
   const panelLayers = useMemo(
     () => [...layers].sort((left, right) => right.order - left.order),
     [layers],
@@ -342,6 +459,7 @@ export function PrototypeDecomposer({
       setSourceSize(size);
       setLayers([]);
       setSelectedZIndex(null);
+      setResizePreview(null);
       setUndoStack([]);
       setRedoStack([]);
       setCanvasView("layers");
@@ -534,6 +652,7 @@ export function PrototypeDecomposer({
       }
       const nextLayers = layersFromResponse(completed);
       setLayers(nextLayers);
+      setResizePreview(null);
       setSelectedZIndex(
         [...nextLayers]
           .sort((left, right) => right.order - left.order)
@@ -759,7 +878,11 @@ export function PrototypeDecomposer({
                       renderLayers.map((layer) => (
                         <DecomposedCanvasImage
                           key={layer.zIndex}
-                          layer={layer}
+                          layer={
+                            resizePreview?.zIndex === layer.zIndex
+                              ? { ...layer, ...resizePreview }
+                              : layer
+                          }
                           panMode={panMode}
                           onDragEnd={(position) =>
                             setLayers((current) =>
@@ -776,6 +899,32 @@ export function PrototypeDecomposer({
                         />
                       ))
                     )}
+                    {canvasView === "layers" &&
+                      selectedLayer?.visible &&
+                      selectedLayer.boundingBox && (
+                        <LayerResizeArea
+                          canvasScale={canvasScale}
+                          key={`resize-${selectedLayer.zIndex}`}
+                          layer={selectedLayer}
+                          onCommit={(bounds) =>
+                            updateLayers((current) =>
+                              current.map((item) =>
+                                item.zIndex === selectedLayer.zIndex
+                                  ? { ...item, ...bounds }
+                                  : item,
+                              ),
+                            )
+                          }
+                          onPreview={(bounds) =>
+                            setResizePreview(
+                              bounds && {
+                                ...bounds,
+                                zIndex: selectedLayer.zIndex,
+                              },
+                            )
+                          }
+                        />
+                      )}
                   </Group>
                 </Layer>
               </Stage>
@@ -818,7 +967,7 @@ export function PrototypeDecomposer({
             <div className="layers-header">
               <div>
                 <h2>Layers</h2>
-                <p>Select a layer to move it on the canvas.</p>
+                <p>Drag the dotted outline to resize the selected layer.</p>
               </div>
               <span className="layer-count">{layers.length} layers</span>
             </div>
