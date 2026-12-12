@@ -84,6 +84,7 @@ function DecomposedCanvasImage({
   panMode,
   selected,
   onDragEnd,
+  onDragMove,
   onDragStart,
   onSelect,
 }: {
@@ -91,16 +92,17 @@ function DecomposedCanvasImage({
   panMode: boolean;
   selected: boolean;
   onDragEnd: (position: Point) => void;
+  onDragMove: (position: Point) => void;
   onDragStart: () => void;
   onSelect: () => void;
 }) {
   const image = useCanvasImage(layer.imageUrl);
   if (!image || !layer.visible) return null;
 
-  const background = layer.boundingBox === null;
+  const movable = selected && layer.boundingBox !== null;
   return (
     <Group
-      draggable={!background && panMode && selected}
+      draggable={movable}
       listening={!panMode || selected}
       onClick={(event) => {
         event.cancelBubble = true;
@@ -112,6 +114,10 @@ function DecomposedCanvasImage({
           x: event.currentTarget.x(),
           y: event.currentTarget.y(),
         });
+      }}
+      onDragMove={(event) => {
+        event.cancelBubble = true;
+        onDragMove(event.currentTarget.position());
       }}
       onDragStart={(event) => {
         event.cancelBubble = true;
@@ -132,29 +138,19 @@ function DecomposedCanvasImage({
         x={0}
         y={0}
       />
-      {selected && !background ? (
-        <Rect
-          dash={[10, 7]}
-          height={layer.canvasHeight}
-          listening={false}
-          stroke="#60a5fa"
-          strokeWidth={2}
-          width={layer.canvasWidth}
-          x={0}
-          y={0}
-        />
-      ) : null}
     </Group>
   );
 }
 
 function LayerResizeArea({
   layer,
+  displayBounds,
   canvasScale,
   onPreview,
   onCommit,
 }: {
   layer: CanvasLayer;
+  displayBounds: LayerBounds;
   canvasScale: number;
   onPreview: (bounds: LayerBounds | null) => void;
   onCommit: (bounds: LayerBounds) => void;
@@ -212,15 +208,28 @@ function LayerResizeArea({
     cursorCanvas.current = canvas;
   }
 
-  // The visible outline moves with the image. This hit area sits above every layer.
   return (
     <Rect
+      dash={[10 / canvasScale, 7 / canvasScale]}
       draggable
       dragBoundFunc={(position) =>
         borderRef.current?.getAbsolutePosition() ?? position
       }
-      height={layer.canvasHeight}
-      hitStrokeWidth={12 / canvasScale}
+      height={displayBounds.canvasHeight}
+      hitFunc={(context, shape) => {
+        // Konva's default hit stroke fills the gaps between dashes.
+        context.beginPath();
+        context.rect(
+          0,
+          0,
+          displayBounds.canvasWidth,
+          displayBounds.canvasHeight,
+        );
+        context.save();
+        context.setLineDash(shape.dash());
+        context.strokeShape(shape);
+        context.restore();
+      }}
       onDragStart={(event) => {
         event.cancelBubble = true;
       }}
@@ -253,10 +262,11 @@ function LayerResizeArea({
       }}
       onTouchStart={startResize}
       ref={borderRef}
-      stroke="transparent"
-      width={layer.canvasWidth}
-      x={layer.x}
-      y={layer.y}
+      stroke="#60a5fa"
+      strokeWidth={2 / canvasScale}
+      width={displayBounds.canvasWidth}
+      x={displayBounds.x}
+      y={displayBounds.y}
     />
   );
 }
@@ -330,7 +340,7 @@ export function PrototypeDecomposer({
   const [canvasView, setCanvasView] = useState<"source" | "layers">("layers");
   const [layers, setLayers] = useState<CanvasLayer[]>([]);
   const [selectedZIndex, setSelectedZIndex] = useState<number | null>(null);
-  const [resizePreview, setResizePreview] = useState<
+  const [layerPreview, setLayerPreview] = useState<
     (LayerBounds & { zIndex: number }) | null
   >(null);
   const [undoStack, setUndoStack] = useState<CanvasLayer[][]>([]);
@@ -459,7 +469,7 @@ export function PrototypeDecomposer({
       setSourceSize(size);
       setLayers([]);
       setSelectedZIndex(null);
-      setResizePreview(null);
+      setLayerPreview(null);
       setUndoStack([]);
       setRedoStack([]);
       setCanvasView("layers");
@@ -652,7 +662,7 @@ export function PrototypeDecomposer({
       }
       const nextLayers = layersFromResponse(completed);
       setLayers(nextLayers);
-      setResizePreview(null);
+      setLayerPreview(null);
       setSelectedZIndex(
         [...nextLayers]
           .sort((left, right) => right.order - left.order)
@@ -879,19 +889,28 @@ export function PrototypeDecomposer({
                         <DecomposedCanvasImage
                           key={layer.zIndex}
                           layer={
-                            resizePreview?.zIndex === layer.zIndex
-                              ? { ...layer, ...resizePreview }
+                            layerPreview?.zIndex === layer.zIndex
+                              ? { ...layer, ...layerPreview }
                               : layer
                           }
                           panMode={panMode}
-                          onDragEnd={(position) =>
+                          onDragEnd={(position) => {
+                            setLayerPreview(null);
                             setLayers((current) =>
                               current.map((item) =>
                                 item.zIndex === layer.zIndex
                                   ? { ...item, ...position }
                                   : item,
                               ),
-                            )
+                            );
+                          }}
+                          onDragMove={(position) =>
+                            setLayerPreview({
+                              ...position,
+                              canvasWidth: layer.canvasWidth,
+                              canvasHeight: layer.canvasHeight,
+                              zIndex: layer.zIndex,
+                            })
                           }
                           onDragStart={saveSnapshot}
                           onSelect={() => setSelectedZIndex(layer.zIndex)}
@@ -904,6 +923,11 @@ export function PrototypeDecomposer({
                       selectedLayer.boundingBox && (
                         <LayerResizeArea
                           canvasScale={canvasScale}
+                          displayBounds={
+                            layerPreview?.zIndex === selectedLayer.zIndex
+                              ? layerPreview
+                              : selectedLayer
+                          }
                           key={`resize-${selectedLayer.zIndex}`}
                           layer={selectedLayer}
                           onCommit={(bounds) =>
@@ -916,7 +940,7 @@ export function PrototypeDecomposer({
                             )
                           }
                           onPreview={(bounds) =>
-                            setResizePreview(
+                            setLayerPreview(
                               bounds && {
                                 ...bounds,
                                 zIndex: selectedLayer.zIndex,
