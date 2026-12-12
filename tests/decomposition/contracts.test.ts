@@ -8,10 +8,10 @@ const baseRequest = {
 };
 
 describe("decompositionRequestSchema", () => {
-  it("accepts automatic decomposition without a prompt", () => {
+  it("defaults to Seedream 5.5 for automatic decomposition", () => {
     expect(decompositionRequestSchema.safeParse(baseRequest)).toMatchObject({
       success: true,
-      data: { prompt: "" },
+      data: { prompt: "", productModel: "pixworks_4_5" },
     });
   });
 

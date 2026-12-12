@@ -20,22 +20,28 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Group, Image as KonvaImage, Layer, Rect, Stage } from "react-konva";
 import type Konva from "konva";
 
-import type {
-  DecompositionLayerResponse,
-  DecompositionTaskResponse,
+import {
+  decompositionImageLimits,
+  decompositionPricingQuote,
+  defaultDecompositionModel,
+  type DecompositionLayerResponse,
+  type DecompositionModel,
+  type DecompositionTaskResponse,
 } from "@/lib/decomposition/contracts";
+import {
+  getResizeEdge,
+  resizeLayer,
+  type LayerBounds,
+} from "@/lib/decomposition/resize";
 import type { PricingQuoteResponse } from "@/lib/pricing/contracts";
 
 type Size = { width: number; height: number };
 type Point = { x: number; y: number };
-type CanvasLayer = DecompositionLayerResponse & {
-  visible: boolean;
-  order: number;
-  x: number;
-  y: number;
-  canvasWidth: number;
-  canvasHeight: number;
-};
+type CanvasLayer = DecompositionLayerResponse &
+  LayerBounds & {
+    visible: boolean;
+    order: number;
+  };
 
 const MAX_UPLOAD_BYTES = 30 * 1024 * 1024;
 const MIN_IMAGE_PIXELS = 512 * 512;
@@ -78,6 +84,7 @@ function DecomposedCanvasImage({
   panMode,
   selected,
   onDragEnd,
+  onDragMove,
   onDragStart,
   onSelect,
 }: {
@@ -85,16 +92,17 @@ function DecomposedCanvasImage({
   panMode: boolean;
   selected: boolean;
   onDragEnd: (position: Point) => void;
+  onDragMove: (position: Point) => void;
   onDragStart: () => void;
   onSelect: () => void;
 }) {
   const image = useCanvasImage(layer.imageUrl);
   if (!image || !layer.visible) return null;
 
-  const background = layer.boundingBox === null;
+  const movable = selected && layer.boundingBox !== null;
   return (
     <Group
-      draggable={!background && panMode && selected}
+      draggable={movable}
       listening={!panMode || selected}
       onClick={(event) => {
         event.cancelBubble = true;
@@ -106,6 +114,10 @@ function DecomposedCanvasImage({
           x: event.currentTarget.x(),
           y: event.currentTarget.y(),
         });
+      }}
+      onDragMove={(event) => {
+        event.cancelBubble = true;
+        onDragMove(event.currentTarget.position());
       }}
       onDragStart={(event) => {
         event.cancelBubble = true;
@@ -126,19 +138,136 @@ function DecomposedCanvasImage({
         x={0}
         y={0}
       />
-      {selected && !background ? (
-        <Rect
-          dash={[10, 7]}
-          height={layer.canvasHeight}
-          listening={false}
-          stroke="#60a5fa"
-          strokeWidth={2}
-          width={layer.canvasWidth}
-          x={0}
-          y={0}
-        />
-      ) : null}
     </Group>
+  );
+}
+
+function LayerResizeArea({
+  layer,
+  displayBounds,
+  canvasScale,
+  onPreview,
+  onCommit,
+}: {
+  layer: CanvasLayer;
+  displayBounds: LayerBounds;
+  canvasScale: number;
+  onPreview: (bounds: LayerBounds | null) => void;
+  onCommit: (bounds: LayerBounds) => void;
+}) {
+  const borderRef = useRef<Konva.Rect>(null);
+  const cursorCanvas = useRef<HTMLCanvasElement | null>(null);
+  const start = useRef<{
+    pointer: Point;
+    edge: ReturnType<typeof getResizeEdge>;
+  } | null>(null);
+
+  useEffect(
+    () => () => {
+      if (cursorCanvas.current) cursorCanvas.current.style.cursor = "";
+    },
+    [],
+  );
+
+  function startResize(event: Konva.KonvaEventObject<MouseEvent | TouchEvent>) {
+    event.cancelBubble = true;
+    const pointer = event.currentTarget
+      .getParent()
+      ?.getRelativePointerPosition();
+    start.current = pointer
+      ? { pointer, edge: getResizeEdge(layer, pointer) }
+      : null;
+  }
+
+  function resizeAtPointer() {
+    const initial = start.current;
+    const pointer = borderRef.current
+      ?.getParent()
+      ?.getRelativePointerPosition();
+    if (!initial || !pointer) return null;
+    return resizeLayer(
+      layer,
+      initial.edge,
+      {
+        x: pointer.x - initial.pointer.x,
+        y: pointer.y - initial.pointer.y,
+      },
+      16 / canvasScale,
+    );
+  }
+
+  function updateCursor(event: Konva.KonvaEventObject<MouseEvent>) {
+    const pointer = event.currentTarget
+      .getParent()
+      ?.getRelativePointerPosition();
+    const canvas = event.currentTarget.getLayer()?.getNativeCanvasElement();
+    if (!pointer || !canvas) return;
+    const edge = getResizeEdge(layer, pointer);
+    canvas.style.cursor =
+      edge === "left" || edge === "right" ? "ew-resize" : "ns-resize";
+    cursorCanvas.current = canvas;
+  }
+
+  return (
+    <Rect
+      dash={[10 / canvasScale, 7 / canvasScale]}
+      draggable
+      dragBoundFunc={(position) =>
+        borderRef.current?.getAbsolutePosition() ?? position
+      }
+      height={displayBounds.canvasHeight}
+      hitFunc={(context, shape) => {
+        // Konva's default hit stroke fills the gaps between dashes.
+        context.beginPath();
+        context.rect(
+          0,
+          0,
+          displayBounds.canvasWidth,
+          displayBounds.canvasHeight,
+        );
+        context.save();
+        context.setLineDash(shape.dash());
+        context.strokeShape(shape);
+        context.restore();
+      }}
+      onDragStart={(event) => {
+        event.cancelBubble = true;
+      }}
+      onDragMove={(event) => {
+        event.cancelBubble = true;
+        onPreview(resizeAtPointer());
+      }}
+      onDragEnd={(event) => {
+        event.cancelBubble = true;
+        const bounds = resizeAtPointer();
+        start.current = null;
+        onPreview(null);
+        if (cursorCanvas.current) cursorCanvas.current.style.cursor = "";
+        if (
+          event.evt.type !== "touchcancel" &&
+          bounds &&
+          (bounds.canvasWidth !== layer.canvasWidth ||
+            bounds.canvasHeight !== layer.canvasHeight)
+        ) {
+          onCommit(bounds);
+        }
+      }}
+      onMouseDown={startResize}
+      onMouseEnter={updateCursor}
+      onMouseMove={updateCursor}
+      onMouseLeave={() => {
+        if (!borderRef.current?.isDragging() && cursorCanvas.current) {
+          cursorCanvas.current.style.cursor = "";
+        }
+      }}
+      onTouchStart={startResize}
+      ref={borderRef}
+      stroke="#60a5fa"
+      strokeWidth={2 / canvasScale}
+      width={displayBounds.canvasWidth}
+      x={displayBounds.x}
+      y={displayBounds.y}
+    />
   );
 }
 
@@ -201,9 +330,19 @@ export function PrototypeDecomposer({
   const [sourceUrl, setSourceUrl] = useState<string | null>(null);
   const [sourceSize, setSourceSize] = useState<Size | null>(null);
   const [prompt, setPrompt] = useState("");
+  const [model, setModel] = useState<DecompositionModel>(
+    defaultDecompositionModel,
+  );
+  const [maxImages, setMaxImages] = useState(
+    String(decompositionImageLimits.default),
+  );
+  const [textRecognition, setTextRecognition] = useState(false);
   const [canvasView, setCanvasView] = useState<"source" | "layers">("layers");
   const [layers, setLayers] = useState<CanvasLayer[]>([]);
   const [selectedZIndex, setSelectedZIndex] = useState<number | null>(null);
+  const [layerPreview, setLayerPreview] = useState<
+    (LayerBounds & { zIndex: number }) | null
+  >(null);
   const [undoStack, setUndoStack] = useState<CanvasLayer[][]>([]);
   const [redoStack, setRedoStack] = useState<CanvasLayer[][]>([]);
   const [zoom, setZoom] = useState(1);
@@ -222,6 +361,15 @@ export function PrototypeDecomposer({
   const boardRef = useRef<HTMLDivElement>(null);
   const stageGroupRef = useRef<Konva.Group>(null);
 
+  const isSeedream55 = model === "pixworks_4_5";
+  const imageLimit = Number(maxImages);
+  const invalidImageLimit =
+    isSeedream55 &&
+    (!Number.isInteger(imageLimit) ||
+      imageLimit < decompositionImageLimits.min ||
+      imageLimit > decompositionImageLimits.max);
+  const selectedLayer = layers.find((layer) => layer.zIndex === selectedZIndex);
+  const recognizedText = selectedLayer?.recognizedText;
   const panelLayers = useMemo(
     () => [...layers].sort((left, right) => right.order - left.order),
     [layers],
@@ -258,12 +406,7 @@ export function PrototypeDecomposer({
     void fetch("/api/pricing/quote", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        productModel: "pixworks_4_pro",
-        operation: "editor",
-        resolution: "1k",
-        inputCount: 1,
-      }),
+      body: JSON.stringify(decompositionPricingQuote),
       signal: controller.signal,
     })
       .then(async (response) => {
@@ -326,6 +469,7 @@ export function PrototypeDecomposer({
       setSourceSize(size);
       setLayers([]);
       setSelectedZIndex(null);
+      setLayerPreview(null);
       setUndoStack([]);
       setRedoStack([]);
       setCanvasView("layers");
@@ -466,7 +610,7 @@ export function PrototypeDecomposer({
   }
 
   async function submitDecomposition() {
-    if (!sourceFile || submitting || !quote) return;
+    if (!sourceFile || submitting || !quote || invalidImageLimit) return;
     if (!signedIn || !userId) {
       void signIn("google", { callbackUrl: "/decomposer" });
       return;
@@ -499,6 +643,8 @@ export function PrototypeDecomposer({
           imageUrl: uploaded.url,
           prompt: prompt.trim(),
           idempotencyKey: crypto.randomUUID(),
+          productModel: model,
+          ...(isSeedream55 && { maxImages: imageLimit, textRecognition }),
         }),
       });
       const body = (await response.json()) as
@@ -516,6 +662,7 @@ export function PrototypeDecomposer({
       }
       const nextLayers = layersFromResponse(completed);
       setLayers(nextLayers);
+      setLayerPreview(null);
       setSelectedZIndex(
         [...nextLayers]
           .sort((left, right) => right.order - left.order)
@@ -566,6 +713,49 @@ export function PrototypeDecomposer({
         <div className="canvas-topbar">
           <div className="canvas-title">Composition Canvas</div>
           <div className="canvas-actions">
+            <div className="decomposer-settings">
+              <label>
+                Model
+                <select
+                  disabled={submitting}
+                  onChange={(event) =>
+                    setModel(event.target.value as DecompositionModel)
+                  }
+                  value={model}
+                >
+                  <option value="pixworks_4_pro">Seedream 5.0 Pro</option>
+                  <option value="pixworks_4_5">Seedream 5.5</option>
+                </select>
+              </label>
+              {isSeedream55 && (
+                <>
+                  <label title="Includes the base image and all layers">
+                    Max images
+                    <input
+                      aria-invalid={invalidImageLimit}
+                      disabled={submitting}
+                      max={decompositionImageLimits.max}
+                      min={decompositionImageLimits.min}
+                      onChange={(event) => setMaxImages(event.target.value)}
+                      step={1}
+                      type="number"
+                      value={maxImages}
+                    />
+                  </label>
+                  <label>
+                    <input
+                      checked={textRecognition}
+                      disabled={submitting}
+                      onChange={(event) =>
+                        setTextRecognition(event.target.checked)
+                      }
+                      type="checkbox"
+                    />
+                    Text recognition
+                  </label>
+                </>
+              )}
+            </div>
             <div
               aria-label="Canvas view"
               className="result-segmented"
@@ -698,16 +888,29 @@ export function PrototypeDecomposer({
                       renderLayers.map((layer) => (
                         <DecomposedCanvasImage
                           key={layer.zIndex}
-                          layer={layer}
+                          layer={
+                            layerPreview?.zIndex === layer.zIndex
+                              ? { ...layer, ...layerPreview }
+                              : layer
+                          }
                           panMode={panMode}
-                          onDragEnd={(position) =>
+                          onDragEnd={(position) => {
+                            setLayerPreview(null);
                             setLayers((current) =>
                               current.map((item) =>
                                 item.zIndex === layer.zIndex
                                   ? { ...item, ...position }
                                   : item,
                               ),
-                            )
+                            );
+                          }}
+                          onDragMove={(position) =>
+                            setLayerPreview({
+                              ...position,
+                              canvasWidth: layer.canvasWidth,
+                              canvasHeight: layer.canvasHeight,
+                              zIndex: layer.zIndex,
+                            })
                           }
                           onDragStart={saveSnapshot}
                           onSelect={() => setSelectedZIndex(layer.zIndex)}
@@ -715,6 +918,37 @@ export function PrototypeDecomposer({
                         />
                       ))
                     )}
+                    {canvasView === "layers" &&
+                      selectedLayer?.visible &&
+                      selectedLayer.boundingBox && (
+                        <LayerResizeArea
+                          canvasScale={canvasScale}
+                          displayBounds={
+                            layerPreview?.zIndex === selectedLayer.zIndex
+                              ? layerPreview
+                              : selectedLayer
+                          }
+                          key={`resize-${selectedLayer.zIndex}`}
+                          layer={selectedLayer}
+                          onCommit={(bounds) =>
+                            updateLayers((current) =>
+                              current.map((item) =>
+                                item.zIndex === selectedLayer.zIndex
+                                  ? { ...item, ...bounds }
+                                  : item,
+                              ),
+                            )
+                          }
+                          onPreview={(bounds) =>
+                            setLayerPreview(
+                              bounds && {
+                                ...bounds,
+                                zIndex: selectedLayer.zIndex,
+                              },
+                            )
+                          }
+                        />
+                      )}
                   </Group>
                 </Layer>
               </Stage>
@@ -757,10 +991,16 @@ export function PrototypeDecomposer({
             <div className="layers-header">
               <div>
                 <h2>Layers</h2>
-                <p>Select a layer to move it on the canvas.</p>
+                <p>Drag the dotted outline to resize the selected layer.</p>
               </div>
               <span className="layer-count">{layers.length} layers</span>
             </div>
+            {recognizedText && (
+              <label className="layer-recognized-text">
+                Recognized text
+                <textarea readOnly rows={3} value={recognizedText} />
+              </label>
+            )}
             {panelLayers.length > 0 ? (
               <div className="layer-list">
                 {panelLayers.map((layer) => (
@@ -778,7 +1018,11 @@ export function PrototypeDecomposer({
                     </span>
                     <span className="layer-copy">
                       <strong>{layer.name ?? "Background"}</strong>
-                      <span>{layer.description ?? "Base layer"}</span>
+                      <span>
+                        {layer.recognizedText ??
+                          layer.description ??
+                          "Base layer"}
+                      </span>
                     </span>
                     <button
                       aria-label={`${layer.visible ? "Hide" : "Show"} ${layer.name ?? "Background"} layer`}
@@ -857,7 +1101,9 @@ export function PrototypeDecomposer({
               </span>
               <button
                 className="generate-button decompose-button"
-                disabled={!sourceFile || !quote || submitting}
+                disabled={
+                  !sourceFile || !quote || submitting || invalidImageLimit
+                }
                 onClick={() => void submitDecomposition()}
                 type="button"
               >
@@ -870,11 +1116,11 @@ export function PrototypeDecomposer({
 
       <section className="simple-card workflow-card recent-tasks-panel">
         <div className="workflow-heading">
-          <h2>Move the sun in a landscape illustration</h2>
+          <h2>Recompose a bird-and-flowers illustration</h2>
           <p>
-            This illustrated example shows how layers work. To try the workflow,{" "}
-            <a href="/images/landscape-source.png" download>
-              download the source PNG
+            To try this example,{" "}
+            <a href="/images/decomposer-bird-source.jpg" download>
+              download the source image
             </a>{" "}
             and open it in the canvas.
           </p>
@@ -882,31 +1128,31 @@ export function PrototypeDecomposer({
         <div className="workflow-grid">
           {[
             {
-              file: "landscape-source",
+              file: "decomposer-bird-source.jpg",
               title: "Start with a flat image",
-              alt: "Orange sun at the left above two rows of teal hills",
-              caption: "The sun, sky, and hills share one PNG.",
+              alt: "A rainbow-colored bird among coral and yellow flowers and dark green leaves",
+              caption: "The bird, flowers, and foliage start as a single image.",
             },
             {
-              file: "landscape-layers",
+              file: "decomposer-bird-layers.webp",
               title: "Separate the elements",
-              alt: "Sky, sun, and hills displayed as three separate pieces",
+              alt: "The bird and three flowers spaced across the leafy background",
               caption:
-                "Suggested instruction: “Separate the sun, the hills, and the pale sky into individual layers.”",
+                "Suggested prompt: “Separate the bird, each flower, and the foreground leaves into individual layers.”",
             },
             {
-              file: "landscape-recomposed",
-              title: "Reposition the sun",
-              alt: "The same landscape with the sun over the right hillside",
+              file: "decomposer-bird-recomposed.webp",
+              title: "Resize and rearrange the layers",
+              alt: "An enlarged bird on the left with flowers rearranged around it",
               caption:
-                "Select the sun layer and drag it to the right. The hills and sky stay in place.",
+                "Enlarge the bird and move the flowers to build a new composition.",
             },
           ].map((step) => (
             <figure className="workflow-step" key={step.file}>
               <NextImage
-                src={`/images/${step.file}.png`}
-                width={720}
-                height={540}
+                src={`/images/${step.file}`}
+                width={768}
+                height={576}
                 sizes="(max-width: 760px) 90vw, 360px"
                 alt={step.alt}
               />

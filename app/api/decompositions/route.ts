@@ -5,13 +5,17 @@ import sharp from "sharp";
 
 import { auth } from "@/lib/auth/config";
 import { ensureUserProvisioned } from "@/lib/credits/provision-user";
-import type {
-  DecompositionStoredLayer,
-  DecompositionStoredManifest,
-  DecompositionTaskResponse,
+import {
+  decompositionPricingQuote,
+  decompositionRequestSchema,
+  type DecompositionStoredLayer,
+  type DecompositionStoredManifest,
+  type DecompositionTaskResponse,
 } from "@/lib/decomposition/contracts";
-import { decompositionRequestSchema } from "@/lib/decomposition/contracts";
-import { callVolcengineDecomposition } from "@/lib/decomposition/provider";
+import {
+  callVolcengineDecomposition,
+  getDecompositionVendorModelId,
+} from "@/lib/decomposition/provider";
 import { db } from "@/lib/db";
 import {
   creditAccounts,
@@ -75,6 +79,7 @@ function serializeDecomposition(task: Task): DecompositionTaskResponse {
             boundingBox: layer.boundingBox,
             name: layer.name,
             description: layer.description,
+            recognizedText: layer.recognizedText,
             imageUrl: `/api/decompositions/${task.id}/images/${layer.zIndex}`,
           }))
         : [],
@@ -149,13 +154,14 @@ async function validateInputImage(userId: string, imageUrl: string) {
     );
   }
 
+  let source: Buffer;
   let imageMetadata;
   try {
     const response = await fetch(imageUrl, {
       signal: AbortSignal.timeout(30_000),
     });
     if (!response.ok) throw new Error("download failed");
-    const source = Buffer.from(await response.arrayBuffer());
+    source = Buffer.from(await response.arrayBuffer());
     if (
       source.length === 0 ||
       source.length > env.MAX_DECOMPOSITION_UPLOAD_BYTES
@@ -176,6 +182,14 @@ async function validateInputImage(userId: string, imageUrl: string) {
 
   const width = imageMetadata.width;
   const height = imageMetadata.height;
+  const format = imageMetadata.format;
+  if (format !== "png" && format !== "jpeg") {
+    throw new DecompositionSubmissionError(
+      400,
+      "INVALID_INPUT_IMAGE",
+      "Use a JPG or PNG image.",
+    );
+  }
   if (!width || !height) {
     throw new DecompositionSubmissionError(
       400,
@@ -197,6 +211,8 @@ async function validateInputImage(userId: string, imageUrl: string) {
       "The image must contain 262,144–36,000,000 pixels with an aspect ratio between 1:16 and 16:1.",
     );
   }
+
+  return `data:image/${format};base64,${source.toString("base64")}`;
 }
 
 async function refundFailedTask(task: Task, failureCode: string) {
@@ -265,7 +281,8 @@ export async function POST(request: Request) {
     return errorResponse(
       400,
       "INVALID_DECOMPOSITION_REQUEST",
-      parsed.error.issues[0]?.message ?? "The decomposition request is invalid.",
+      parsed.error.issues[0]?.message ??
+        "The decomposition request is invalid.",
     );
   }
 
@@ -273,13 +290,8 @@ export async function POST(request: Request) {
   const env = getServerEnv();
 
   try {
-    await validateInputImage(userId, input.imageUrl);
-    const quote = await getPricingQuote({
-      productModel: "pixworks_4_pro",
-      operation: "editor",
-      resolution: "1k",
-      inputCount: 1,
-    });
+    const providerImage = await validateInputImage(userId, input.imageUrl);
+    const quote = await getPricingQuote(decompositionPricingQuote);
     const charge = BigInt(quote.finalChargeCredits);
 
     const admitted = await db.transaction(async (tx) => {
@@ -340,8 +352,8 @@ export async function POST(request: Request) {
         .values({
           userId,
           taskKind: "decomposition",
-          productModel: "pixworks_4_pro",
-          vendorModelId: env.VOLCENGINE_DECOMPOSITION_MODEL_ID,
+          productModel: input.productModel,
+          vendorModelId: getDecompositionVendorModelId(input.productModel),
           prompt: input.prompt,
           aspectRatio: "default",
           resolution: "1k",
@@ -397,7 +409,10 @@ export async function POST(request: Request) {
     let retainInput = false;
     try {
       const deadlineAt = Date.now() + EXECUTION_BUDGET_MS;
-      const providerResult = await callVolcengineDecomposition(input);
+      const providerResult = await callVolcengineDecomposition(
+        input,
+        providerImage,
+      );
       await db
         .update(tasks)
         .set({ providerRequestId: providerResult.providerRequestId })
@@ -431,6 +446,7 @@ export async function POST(request: Request) {
             boundingBox: layer.boundingBox,
             name: layer.name,
             description: layer.description,
+            recognizedText: layer.recognizedText,
           };
         });
       const manifest: DecompositionStoredManifest = {
