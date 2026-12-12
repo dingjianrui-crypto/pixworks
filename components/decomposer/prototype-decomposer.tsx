@@ -1116,11 +1116,11 @@ export function PrototypeDecomposer({
 
       <section className="simple-card workflow-card recent-tasks-panel">
         <div className="workflow-heading">
-          <h2>Move the sun in a landscape illustration</h2>
+          <h2>Recompose a bird-and-flowers illustration</h2>
           <p>
-            This illustrated example shows how layers work. To try the workflow,{" "}
-            <a href="/images/landscape-source.png" download>
-              download the source PNG
+            To try this example,{" "}
+            <a href="/images/decomposer-bird-source.jpg" download>
+              download the source image
             </a>{" "}
             and open it in the canvas.
           </p>
@@ -1128,31 +1128,31 @@ export function PrototypeDecomposer({
         <div className="workflow-grid">
           {[
             {
-              file: "landscape-source",
+              file: "decomposer-bird-source.jpg",
               title: "Start with a flat image",
-              alt: "Orange sun at the left above two rows of teal hills",
-              caption: "The sun, sky, and hills share one PNG.",
+              alt: "A rainbow-colored bird among coral and yellow flowers and dark green leaves",
+              caption: "The bird, flowers, and foliage start as a single image.",
             },
             {
-              file: "landscape-layers",
+              file: "decomposer-bird-layers.webp",
               title: "Separate the elements",
-              alt: "Sky, sun, and hills displayed as three separate pieces",
+              alt: "The bird and three flowers spaced across the leafy background",
               caption:
-                "Suggested instruction: “Separate the sun, the hills, and the pale sky into individual layers.”",
+                "Suggested prompt: “Separate the bird, each flower, and the foreground leaves into individual layers.”",
             },
             {
-              file: "landscape-recomposed",
-              title: "Reposition the sun",
-              alt: "The same landscape with the sun over the right hillside",
+              file: "decomposer-bird-recomposed.webp",
+              title: "Resize and rearrange the layers",
+              alt: "An enlarged bird on the left with flowers rearranged around it",
               caption:
-                "Select the sun layer and drag it to the right. The hills and sky stay in place.",
+                "Enlarge the bird and move the flowers to build a new composition.",
             },
           ].map((step) => (
             <figure className="workflow-step" key={step.file}>
               <NextImage
-                src={`/images/${step.file}.png`}
-                width={720}
-                height={540}
+                src={`/images/${step.file}`}
+                width={768}
+                height={576}
                 sizes="(max-width: 760px) 90vw, 360px"
                 alt={step.alt}
               />
